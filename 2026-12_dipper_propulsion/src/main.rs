@@ -15,6 +15,8 @@ use clap::{Args, Parser, Subcommand};
 use satkit::{Duration, Instant};
 use std::{fs, io::Write, path::PathBuf};
 
+mod plots;
+
 const MU: f64 = 3.986004418e14;
 const RE: f64 = 6378137.0;
 const FLAT: f64 = 1.0 / 298.257223563;
@@ -230,6 +232,8 @@ struct Summary {
     deorbit_days_after_stop: f64,
     total_days: f64,
     end: String,
+    /// per perigee pass: (t_days, hp_km, ha_km, phase)
+    track: Vec<(f64, f64, f64, &'static str)>,
 }
 
 fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
@@ -262,6 +266,7 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
     let (mut dv_at_dip, mut dv_at_stop, mut drag_at_dip, mut drag_at_stop) = (0.0, 0.0, 0.0, 0.0);
     let (mut drag_dv, mut drag_orbit, mut heat_orbit, mut heat_dip) = (0.0, 0.0f64, 0.0f64, 0.0f64);
     let (mut hp_sum, mut hp_n, mut hp_min) = (0.0, 0usize, f64::MAX);
+    let mut track = Vec::new();
     let dv_used = |m: f64| isp * G0 * (cfg.mass / m).ln();
     let s = |v: &str| v.to_string();
     let end;
@@ -311,6 +316,7 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
                 hp_min = hp_min.min(hp_meas);
                 heat_dip = heat_dip.max(heat_orbit); // completed orbits only, so a final plunge doesn't count
             }
+            track.push((t / 86400.0, hp_meas / 1e3, ha_meas / 1e3, phase));
             if let Some(f) = out.as_mut() {
                 let row = [t / 86400.0, hp_meas / 1e3, ha_meas / 1e3, y[6], dv_used(y[6]), drag_orbit, heat_orbit / 1e3];
                 let row: Vec<String> = row.iter().map(|x| format!("{x:.6}")).collect();
@@ -421,6 +427,7 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
         deorbit_days_after_stop: if end == "reentry" { (t - t_stop_v) / 86400.0 } else { f64::NAN },
         total_days: t / 86400.0,
         end,
+        track,
     }
 }
 
@@ -458,7 +465,9 @@ fn main() {
             let p = cli.out.join(format!("run_{}_hp{}.csv", cfg.thruster, cfg.hp));
             let s = simulate(&cfg, Some(p.clone()));
             print_table(std::slice::from_ref(&s));
-            println!("per-orbit log: {}", p.display());
+            let png = p.with_extension("png");
+            plots::timelines(&[&s], &png).expect("plot failed");
+            println!("wrote {} and {}", p.display(), png.display());
         }
         Cmd::Sweep { cfg, hps, thrusters } => {
             let runs_dir = cli.out.join("sweep_runs");
@@ -483,7 +492,18 @@ fn main() {
             writeln!(f, "{HEADER}").unwrap();
             rows.iter().for_each(|s| writeln!(f, "{}", row(s)).unwrap());
             print_table(&rows);
-            println!("wrote {}", cli.out.join("sweep.csv").display());
+            plots::sweep(&rows, &cli.out.join("sweep.png")).expect("plot failed");
+            // a few illustrative timelines: the deepest and shallowest held perigee per thruster
+            let mut tl: Vec<&Summary> = Vec::new();
+            for th in &thrusters {
+                let held: Vec<&Summary> = rows.iter().filter(|s| &s.thruster == th && s.sustained).collect();
+                tl.extend(held.first().into_iter().chain(held.last()).copied());
+            }
+            tl.dedup_by(|a, b| std::ptr::eq(*a, *b));
+            if !tl.is_empty() {
+                plots::timelines(&tl, &cli.out.join("timelines.png")).expect("plot failed");
+            }
+            println!("wrote {}/{{sweep.csv,sweep.png,timelines.png}}", cli.out.display());
         }
     }
 }
