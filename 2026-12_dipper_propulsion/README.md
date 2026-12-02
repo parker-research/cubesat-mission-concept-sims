@@ -41,23 +41,36 @@ when it falls >10 km; trims at apogee hold perigee within ±5 km) → propellant
 
 ## Results (default sweep, 2027-06 epoch)
 
-| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | coast to re-entry after last burn | peak ½ρv³ |
+| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | coast to re-entry after last burn* | peak ½ρv³ |
 |---|---|---|---|---|---|---|
-| 250 km | 45 m/s | 0.2–0.3 m/s/day | 414 | 1292 | ~130–170 d | 0.02 kW/m² |
-| 200 km | 59 | 0.85 | 124 | 279 | ~33 d | 0.06 |
-| 160 km | 78 | 2.7 | 33 | 79 (just holds) | 3–11 d | 0.25 |
-| 150 km | 81 | 4 | 22 | can't hold | ~11 d | 0.4 |
-| 130 km | 87 | 12 | 7 | can't hold | ~4 d | 1.5 |
-| 120 km | 90 | 23 | 3.4 | can't hold | ~2 d | 3.6 |
-| 110 km | 93 | 65 | 1.2 | can't hold | ~0.8 d | 12 |
-| 100 km | 96 | 240 | 0.3 | can't hold | ~0.3 d | 55 |
+| 250 km | 45 m/s | 0.2–0.3 m/s/day | 414 | 1292 | 113–154 days | 0.02 kW/m² |
+| 200 km | 59 | 0.85 | 124 | 279 | 33–54 | 0.06 |
+| 180 km | 65 | 1.5 | 70 | 141 | 22–34 | 0.12 |
+| 160 km | 78 | 2.7 | 33 | can't hold† | 11–18 | 0.25 |
+| 150 km | 81 | 4 | 22 | can't hold | 10–12 | 0.4 |
+| 140 km | 84 | 6.3 | 13 | can't hold | 6–8 | 0.7 |
+| 130 km | 87 | 12 | 7 | can't hold | 3.5–4.2 | 1.5 |
+| 120 km | 90 | 23 | 3.4 | can't hold | 1.5–2.3 | 3.6 |
+| 110 km | 93 | 65 | 1.2 | can't hold | 0.7–0.9 | 12 |
+| 100 km | 96 | 240 | 0.3 | can't hold | 0.1–0.3 | 55 |
+
+\* The coast time depends on where the orbit is in its control cycle when the burns stop, not just on the
+target perigee. The apogee is somewhere in its 380–400 km sawtooth and the perigee within ±5 km of target.
+J2 also keeps rotating the perigee toward or away from the equator, and because Earth is ~21 km fatter at the
+equator, a perigee drifting equatorward loses altitude with no drag at all. The range is the monoprop
+stopped at 10%, 30%, 50%, 70% and 90% of its propellant lifetime and at depletion
+(`run --hp <km> --dip-days <d>`). Expect about ±25% around the middle of the range.
+
+† At 160 km the electrospray held the perigee, but drag outran it at apogee, which sagged from 390 to 284 km
+before the propellant ran out (it then re-entered 3.4 days later). Runs only count as holding if the apogee is
+still within 20 km of the start altitude when the burns stop.
 
 Takeaways:
 
 * **Thrust sets how deep you can go; total impulse sets how long.** With one ±45° burn window per orbit
   (~25% duty) the thrust needed to hold a perigee is roughly
   `F_min ≈ m · (Δv/day) / (86400 · 0.25)`: ~0.5 mN at 160 km, ~0.75 mN at 150 km, ~4 mN at 120 km,
-  ~40 mN at 100 km. The 0.5 mN electric preset bottoms out at ~160 km; below that drag outruns it and
+  ~40 mN at 100 km. The 0.5 mN electric preset bottoms out at ~170–180 km; below that drag outruns it and
   the apogee decays while it burns (× markers). A ~100 mN chemical thruster can hold any perigee here.
 * **Getting into the dip costs ~45–95 m/s** (the ideal impulsive Δv is ~5–10% less; the rest is the 45° burn windows).
   Cold gas with 0.2 kg can't even reach a 250 km perigee; it would need ≳0.45 kg of propellant just to
@@ -65,9 +78,9 @@ Takeaways:
 * **Station-keeping cost grows steeply with depth**: ×5 from 200→150 km, ×6 from 150→120 km, ×10 from 120→100 km. With a 1U green monoprop
   (~170 m/s), a 3U gets ~3 weeks at 150 km or ~3 days at 120 km. Dips below ~120 km are an hours-to-days
   campaign, and ½ρv³ reaches several kW/m² (several times solar), so thermal design becomes a constraint too.
-* **Deorbit is fast and passive**: once the burns stop, a 150 km perigee orbit re-enters in ~1–2 weeks,
-  a 200 km one in ~1 month. Without propulsion the same 3U (end-on, 4 kg) would stay up ~4.4 years from 400 km.
-* A sensible 3U plan: electric propulsion for a long ~160–200 km campaign, or chemical for short, deep
+* **Deorbit is fast and passive**: once the burns stop, a 150 km perigee orbit re-enters in ~10–12 days,
+  a 200 km one in ~5–8 weeks. Without propulsion the same 3U (end-on, 4 kg) would stay up ~4.4 years from 400 km.
+* A sensible 3U plan: electric propulsion for a long ~180–250 km campaign, or chemical for short, deep
   (110–130 km) dips at the end of the mission that double as the deorbit.
 
 Not modelled: attitude / tumbling (try `--area 0.02–0.034`), lift, thermal response, power for the
@@ -124,7 +137,7 @@ Terms and abbreviations used in this README, the command-line flags, the console
 * `dip_days` (`dip_d`): days holding the target perigee, from reaching it until the propellant is gone (or `--dip-days`).
 * `hp_mean_km`, `hp_min_km`: mean / lowest measured perigee while holding.
 * `dv_per_day_ms`, `prop_g_per_day`, `drag_dv_per_day_ms`: station-keeping Δv, propellant (grams) and Δv lost to drag, per day.
-* `reached`: the target perigee was reached. `sustained`: it was held until the propellant ran out.
+* `reached`: the target perigee was reached. `sustained`: it was held until the propellant ran out, with the apogee still within 20 km (2 × `--ha-band`) of the start altitude.
 * `deorbit_days_after_stop` (`deorb_d`): days from the last burn to re-entry (80 km).
 * `end`: `reentry` (re-entered after the last burn), `reentry_while_burning` (thrust could not hold the perigee),
   `max_days` (still in orbit at `--max-days`).

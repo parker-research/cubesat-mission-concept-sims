@@ -264,6 +264,7 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
     let (mut win, mut plan, mut done) = (Win::None, 0.0f64, 0.0f64);
     let (mut t_dip, mut t_stop): (Option<f64>, Option<f64>) = (None, None);
     let (mut dv_at_dip, mut dv_at_stop, mut drag_at_dip, mut drag_at_stop) = (0.0, 0.0, 0.0, 0.0);
+    let mut ha_at_stop = 0.0;
     let (mut drag_dv, mut drag_orbit, mut heat_orbit, mut heat_dip) = (0.0, 0.0f64, 0.0f64, 0.0f64);
     let (mut hp_sum, mut hp_n, mut hp_min) = (0.0, 0usize, f64::MAX);
     let mut track = Vec::new();
@@ -333,6 +334,7 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
         {
             t_stop = Some(t);
             dv_at_stop = dv_used(y[6]);
+            ha_at_stop = ha_meas;
             drag_at_stop = drag_dv;
         }
 
@@ -423,7 +425,8 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
         drag_dv_per_day: per_day(drag_at_stop - drag_at_dip),
         peak_heat_kw: heat_dip / 1e3,
         reached: t_dip.is_some(),
-        sustained: t_stop.is_some() && t_dip.is_some(),
+        // held = still dipping when the burns stopped, with the apogee kept near h0 (not sagging under drag)
+        sustained: t_stop.is_some() && t_dip.is_some() && ha_at_stop >= ha_t - 2.0 * ha_band,
         deorbit_days_after_stop: if end == "reentry" { (t - t_stop_v) / 86400.0 } else { f64::NAN },
         total_days: t / 86400.0,
         end,
