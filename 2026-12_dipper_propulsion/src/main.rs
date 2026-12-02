@@ -47,7 +47,7 @@ enum Cmd {
         #[arg(long, value_delimiter = ',', default_value = "100,110,120,130,140,150,160,180,200,250")]
         hps: Vec<f64>,
         /// Thruster presets (see --help of `run`)
-        #[arg(long, value_delimiter = ',', default_value = "coldgas,monoprop,electrospray")]
+        #[arg(long, value_delimiter = ',', default_value = "coldgas,monoprop,electrospray,resistojet")]
         thrusters: Vec<String>,
     },
 }
@@ -71,7 +71,7 @@ struct Cfg {
     area: f64,
     #[arg(long, default_value_t = 2.2)]
     cd: f64,
-    /// none | coldgas | monoprop | electrospray (thrust/isp/prop override it)
+    /// none | coldgas | monoprop | electrospray | resistojet (thrust/isp/prop override it)
     #[arg(long, default_value = "monoprop")]
     thruster: String,
     /// Thrust [N]
@@ -110,6 +110,7 @@ fn preset(name: &str) -> (f64, f64, f64) {
         "coldgas" => (0.010, 65.0, 0.20),     // butane / R-236fa, ~0.5-1U
         "monoprop" => (0.10, 220.0, 0.30),    // green monoprop (AF-M315E / LMP-103S), ~1U
         "electrospray" => (0.0005, 1500.0, 0.08), // ionic liquid / small ion engine, ~0.5U, ~15-30 W
+        "resistojet" => (0.005, 120.0, 0.40),   // electrically superheated water steam, ~0.5U tank, ~20-30 W
         _ => panic!("unknown thruster preset {name}"),
     }
 }

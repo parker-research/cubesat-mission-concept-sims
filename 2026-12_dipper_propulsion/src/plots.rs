@@ -12,6 +12,7 @@ fn thruster_name(id: &str) -> &str {
         "coldgas" => "cold gas",
         "monoprop" => "green monopropellant",
         "electrospray" => "electrospray (electric)",
+        "resistojet" => "water resistojet",
         "none" => "no propulsion",
         other => other,
     }

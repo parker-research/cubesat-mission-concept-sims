@@ -35,24 +35,25 @@ when it falls >10 km; trims at apogee hold perigee within ±5 km) → propellant
 | coldgas | 10 mN | 65 s | 0.20 kg | 33 m/s |
 | monoprop (green, ~1U) | 100 mN | 220 s | 0.30 kg | 168 m/s |
 | electrospray / small ion | 0.5 mN | 1500 s | 0.08 kg | 297 m/s |
+| resistojet (water, ~0.5U tank, ~20–30 W) | 5 mN | 120 s | 0.40 kg | 124 m/s |
 
 ![sweep](sweep.png)
 ![timelines](timelines.png)
 
 ## Results (default sweep, 2027-06 epoch)
 
-| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | coast to re-entry after last burn* | peak ½ρv³ |
-|---|---|---|---|---|---|---|
-| 250 km | 45 m/s | 0.2–0.3 m/s/day | 414 | 1292 | 113–154 days | 0.02 kW/m² |
-| 200 km | 59 | 0.85 | 124 | 279 | 33–54 | 0.06 |
-| 180 km | 65 | 1.5 | 70 | 141 | 22–34 | 0.12 |
-| 160 km | 78 | 2.7 | 33 | can't hold† | 11–18 | 0.25 |
-| 150 km | 81 | 4 | 22 | can't hold | 10–12 | 0.4 |
-| 140 km | 84 | 6.3 | 13 | can't hold | 6–8 | 0.7 |
-| 130 km | 87 | 12 | 7 | can't hold | 3.5–4.2 | 1.5 |
-| 120 km | 90 | 23 | 3.4 | can't hold | 1.5–2.3 | 3.6 |
-| 110 km | 93 | 65 | 1.2 | can't hold | 0.7–0.9 | 12 |
-| 100 km | 96 | 240 | 0.3 | can't hold | 0.1–0.3 | 55 |
+| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | water resistojet: days at target perigee | coast to re-entry after last burn* | peak ½ρv³ |
+|---|---|---|---|---|---|---|---|
+| 250 km | 45 m/s | 0.2–0.3 m/s/day | 414 | 1292 | 257 | 113–154 days | 0.02 kW/m² |
+| 200 km | 59 | 0.85 | 124 | 279 | 79 | 33–54 | 0.06 |
+| 180 km | 65 | 1.5 | 70 | 141 | 36 | 22–34 | 0.12 |
+| 160 km | 78 | 2.7 | 33 | can't hold† | 18 | 11–18 | 0.25 |
+| 150 km | 81 | 4 | 22 | can't hold | 11 | 10–12 | 0.4 |
+| 140 km | 84 | 6.3 | 13 | can't hold | 6.5 | 6–8 | 0.7 |
+| 130 km | 87 | 12 | 7 | can't hold | 2.9 | 3.5–4.2 | 1.5 |
+| 120 km | 90 | 23 | 3.4 | can't hold | 1.2 | 1.5–2.3 | 3.6 |
+| 110 km | 93 | 65 | 1.2 | can't hold | can't hold | 0.7–0.9 | 12 |
+| 100 km | 96 | 240 | can't hold (apogee sags; 0.3 d) | can't hold | can't hold | 0.1–0.3 | 55 |
 
 \* The coast time depends on where the orbit is in its control cycle when the burns stop, not just on the
 target perigee. The apogee is somewhere in its 380–400 km sawtooth and the perigee within ±5 km of target.
@@ -63,7 +64,8 @@ stopped at 10%, 30%, 50%, 70% and 90% of its propellant lifetime and at depletio
 
 † At 160 km the electrospray held the perigee, but drag outran it at apogee, which sagged from 390 to 284 km
 before the propellant ran out (it then re-entered 3.4 days later). Runs only count as holding if the apogee is
-still within 20 km of the start altitude when the burns stop.
+still within 20 km of the start altitude when the burns stop. By that rule even the 100 mN monoprop doesn't hold
+100 km: its apogee fell to 339 km in the 0.3 days before its propellant ran out.
 
 Takeaways:
 
@@ -71,10 +73,15 @@ Takeaways:
   (~25% duty) the thrust needed to hold a perigee is roughly
   `F_min ≈ m · (Δv/day) / (86400 · 0.25)`: ~0.5 mN at 160 km, ~0.75 mN at 150 km, ~4 mN at 120 km,
   ~40 mN at 100 km. The 0.5 mN electric preset bottoms out at ~170–180 km; below that drag outruns it and
-  the apogee decays while it burns (× markers). A ~100 mN chemical thruster can hold any perigee here.
+  the apogee decays while it burns (× markers). The 5 mN water resistojet holds down to ~120 km, and a
+  ~100 mN chemical thruster down to ~110 km.
 * **Getting into the dip costs ~45–95 m/s** (the ideal impulsive Δv is ~5–10% less; the rest is the 45° burn windows).
   Cold gas with 0.2 kg can't even reach a 250 km perigee; it would need ≳0.45 kg of propellant just to
   get to 150 km, with nothing left to hold it.
+* **The water resistojet is thrust-rich but Isp-poor.** At 5 mN it can go about as deep as the monoprop,
+  but at 120 s it spends ~50–90 of its 124 m/s just lowering the perigee. That leaves a third to two-thirds of the monoprop's
+  time at target: ~11 days at 150 km, ~1 day at 120 km, ~80 days at 200 km. Water is safe, dense
+  and cheap to fly, so more tank (propellant) buys time almost linearly.
 * **Station-keeping cost grows steeply with depth**: ×5 from 200→150 km, ×6 from 150→120 km, ×10 from 120→100 km. With a 1U green monoprop
   (~170 m/s), a 3U gets ~3 weeks at 150 km or ~3 days at 120 km. Dips below ~120 km are an hours-to-days
   campaign, and ½ρv³ reaches several kW/m² (several times solar), so thermal design becomes a constraint too.
@@ -117,6 +124,8 @@ Terms and abbreviations used in this README, the command-line flags, the console
 * **Monoprop / green monopropellant**: a single liquid propellant decomposed over a catalyst;
   **AF-M315E** (ASCENT) and **LMP-103S** are the low-toxicity ("green") propellants used in CubeSat modules.
 * **Electrospray**: electric propulsion that accelerates ions from an ionic liquid; high Isp, very low thrust.
+* **Resistojet**: an electrothermal thruster that heats propellant (here water, to steam) with an electric
+  resistor before expanding it through a nozzle; better Isp than cold gas, more thrust than electrospray.
 * **Total impulse**: thrust × burn time summed over the mission; it sets how much Δv the propellant buys.
 * **Duty cycle**: fraction of each orbit spent burning (~25% for one ±45° window).
 
