@@ -1,0 +1,6 @@
+# Open the viewer, optionally with NORAD ids preloaded (e.g. `just run 25544 39452`)
+run *ids:
+    cargo run --release -- {{ids}}
+
+test:
+    cargo test --release
