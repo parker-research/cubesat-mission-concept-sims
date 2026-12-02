@@ -1,9 +1,11 @@
 //! Find satellites that intentionally flew "dipper" orbits: perigee held down in the ignorosphere
-//! (below ~200 km) for weeks or more, in the Space-Track TLE history (see fetch.sh).
+//! (below ~200 km) for weeks or more, in the Space-Track TLE history (see fetch.py).
 //!
-//! A dip is a stretch where the perigee is below `--hp-max` and the apogee below `--ha-max`.
-//! Short gaps and brief excursions above `--hp-max` don't end it. It is kept if it lasts
-//! `--min-days` and the semi-major axis rises at least `--min-boosts` times during it. Drag can
+//! A dive is a stretch where the perigee is below `--hp-max` and the apogee below `--ha-max`.
+//! Short gaps and brief excursions above `--hp-max` don't end it. Dives no more than
+//! `--campaign-gap` apart form one dip (campaign), so repeated short dives count together.
+//! A dip is kept if its dives add up to `--min-days` and the semi-major axis rises at least
+//! `--min-boosts` times during it. Drag can
 //! only lower the semi-major axis, so each rise means thrust, i.e. the dip was held on purpose.
 //! Altitudes come from the TLE mean elements (a from mean motion, spherical Earth).
 
@@ -30,12 +32,15 @@ pub struct Cli {
     /// Ignore dips with apogee above this (excludes GTO/HEO objects decaying slowly) [km]
     #[arg(long, default_value_t = 2000.0)]
     ha_max: f64,
-    /// Shortest dip to report [days]
+    /// Least total time below --hp-max in a dip (summed over its dives) [days]
     #[arg(long, default_value_t = 21.0)]
     min_days: f64,
-    /// Gaps / excursions above --hp-max up to this long don't end a dip [days]
+    /// Gaps / excursions above --hp-max up to this long don't end a dive [days]
     #[arg(long, default_value_t = 5.0)]
     gap_days: f64,
+    /// Dives at most this far apart are one dip campaign (repeated short dives) [days]
+    #[arg(long, default_value_t = 30.0)]
+    campaign_gap: f64,
     /// A rise in semi-major axis above this between TLEs counts as a boost [km]
     #[arg(long, default_value_t = 1.0)]
     boost_km: f64,
@@ -59,9 +64,12 @@ pub struct Pt {
     pub a: f64,
 }
 
+/// A dip campaign: TLE index span `i0..=i1`, its dives (index spans) and their summed length.
 pub struct Dip {
     pub i0: usize,
     pub i1: usize,
+    pub dives: Vec<(usize, usize)>,
+    pub days: f64,
     pub boosts: usize,
     pub boost_km: f64,
 }
@@ -108,14 +116,23 @@ fn find_dips(p: &[Pt], c: &Cli) -> Vec<Dip> {
             _ => wins.push((i, i)),
         }
     }
-    wins.into_iter()
-        .filter(|&(i0, i1)| p[i1].t - p[i0].t >= c.min_days)
-        .map(|(i0, i1)| {
+    let mut camps: Vec<Vec<(usize, usize)>> = vec![];
+    for w in wins {
+        match camps.last_mut() {
+            Some(cp) if p[w.0].t - p[cp.last().unwrap().1].t <= c.campaign_gap => cp.push(w),
+            _ => camps.push(vec![w]),
+        }
+    }
+    camps
+        .into_iter()
+        .map(|dives| {
+            let (i0, i1) = (dives[0].0, dives.last().unwrap().1);
+            let days = dives.iter().map(|&(a, b)| p[b].t - p[a].t).sum();
             let ups: Vec<f64> =
                 (i0 + 1..=i1).map(|i| p[i].a - p[i - 1].a).filter(|&d| d > c.boost_km).collect();
-            Dip { i0, i1, boosts: ups.len(), boost_km: ups.iter().sum() }
+            Dip { i0, i1, dives, days, boosts: ups.len(), boost_km: ups.iter().sum() }
         })
-        .filter(|d| d.boosts >= c.min_boosts)
+        .filter(|d| d.days >= c.min_days && d.boosts >= c.min_boosts)
         .collect()
 }
 
@@ -179,17 +196,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             (!dips.is_empty() && kind != "R/B" && kind != "DEB").then_some(Obj { id, name, kind, owner, intl, pts, dips })
         })
         .collect();
-    let days = |o: &Obj| o.dips.iter().map(|d| o.pts[d.i1].t - o.pts[d.i0].t).sum::<f64>();
+    let days = |o: &Obj| o.dips.iter().map(|d| d.days).sum::<f64>();
     objs.sort_by(|a, b| days(b).total_cmp(&days(a)));
 
     let date = |t: f64| -> Result<String, duckdb::Error> {
         db.query_row("SELECT strftime(to_timestamp(? * 86400), '%Y-%m-%d')", [t], |r| r.get(0))
     };
     let mut csv = fs::File::create(c.out.join("dips.csv"))?;
-    writeln!(csv, "norad_id,name,type,owner,intl_designator,dip_start,dip_end,days,min_perigee_km,median_perigee_km,median_apogee_km,boosts,boost_total_km,reentered")?;
+    writeln!(csv, "norad_id,name,type,owner,intl_designator,dip_start,dip_end,days_below,span_days,dives,min_perigee_km,median_perigee_km,median_apogee_km,boosts,boost_total_km,reentered")?;
     for o in &objs {
         for d in &o.dips {
-            let w = &o.pts[d.i0..=d.i1];
+            let w: Vec<Pt> = d.dives.iter().flat_map(|&(a, b)| o.pts[a..=b].to_vec()).collect();
             let med = |f: fn(&Pt) -> f64| {
                 let mut v: Vec<f64> = w.iter().map(f).collect();
                 v.sort_by(f64::total_cmp);
@@ -198,9 +215,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             let min_hp = w.iter().map(|p| p.hp).fold(f64::INFINITY, f64::min);
             writeln!(
                 csv,
-                "{},\"{}\",{},{},{},{},{},{:.0},{:.0},{:.0},{:.0},{},{:.1},{}",
+                "{},\"{}\",{},{},{},{},{},{:.0},{:.0},{},{:.0},{:.0},{:.0},{},{:.1},{}",
                 o.id, o.name, o.kind, o.owner, o.intl,
-                date(w[0].t)?, date(w[w.len() - 1].t)?, w[w.len() - 1].t - w[0].t,
+                date(o.pts[d.i0].t)?, date(o.pts[d.i1].t)?, d.days, o.pts[d.i1].t - o.pts[d.i0].t, d.dives.len(),
                 min_hp, med(|p| p.hp), med(|p| p.ha), d.boosts, d.boost_km,
                 d.i1 + 1 == o.pts.len()
             )?;
@@ -244,6 +261,25 @@ mod tests {
         // Natural decay: 60 days below 200 km but the orbit only ever shrinks.
         let decay: Vec<Pt> = (0..60).map(|d| orbit(d as f64, 190. - d as f64, 600. - 5. * d as f64)).collect();
         assert!(find_dips(&decay, &cli()).is_empty());
+    }
+
+    #[test]
+    fn repeated_short_dives_form_one_campaign() {
+        // Five 6-day dives to 170 km, 20 days apart, climbing back to 250 km in between.
+        // Each is under --min-days alone; together they are 30 days below 200 km.
+        let p: Vec<Pt> = (0..100)
+            .map(|d| orbit(d as f64, if (10..=16).contains(&(d % 20)) { 170. } else { 250. }, 400.))
+            .collect();
+        let dips = find_dips(&p, &cli());
+        assert_eq!(dips.len(), 1);
+        assert_eq!(dips[0].dives.len(), 5);
+        assert_eq!(dips[0].days, 30.);
+        assert!(dips[0].boosts >= 4);
+
+        // Same dives, but campaigns split at 10 days: no single dip is long enough.
+        let mut c = cli();
+        c.campaign_gap = 10.;
+        assert!(find_dips(&p, &c).is_empty());
     }
 
     #[test]

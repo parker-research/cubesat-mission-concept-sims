@@ -8,7 +8,7 @@ type Res = Result<(), Box<dyn Error>>;
 const PERIGEE: RGBColor = RGBColor(200, 60, 40);
 const APOGEE: RGBColor = RGBColor(40, 90, 180);
 
-/// Perigee and apogee vs days since the object's first TLE, zoomed to its dips (shaded).
+/// Perigee and apogee vs days since the object's first TLE, zoomed to its dips (dives shaded).
 fn draw<DB: DrawingBackend>(area: &DrawingArea<DB, Shift>, o: &Obj, c: &Cli, font: u32) -> Res
 where
     DB::ErrorType: 'static,
@@ -35,8 +35,8 @@ where
         .y_label_formatter(&|y| format!("{y:.0}"))
         .light_line_style(WHITE.mix(0.0))
         .draw()?;
-    for d in &o.dips {
-        let (a, b) = (p[d.i0].t - t0, p[d.i1].t - t0);
+    for &(i0, i1) in o.dips.iter().flat_map(|d| &d.dives) {
+        let (a, b) = (p[i0].t - t0, p[i1].t - t0);
         ch.draw_series([Rectangle::new([(a, 80.), (b, ymax)], RGBColor(255, 200, 0).mix(0.18).filled())])?;
     }
     ch.draw_series(LineSeries::new([(x0, c.hp_max), (x1, c.hp_max)], BLACK.mix(0.4)))?
@@ -82,10 +82,10 @@ pub fn overview(path: &Path, objs: &[Obj]) -> Res {
     root.fill(&WHITE)?;
     let pts: Vec<(f64, f64, f64)> = objs
         .iter()
-        .flat_map(|o| o.dips.iter().map(move |d| (&o.pts[d.i0..=d.i1], d)))
-        .map(|(w, _)| {
+        .flat_map(|o| o.dips.iter().map(move |d| (&o.pts[d.i0..=d.i1], d.days)))
+        .map(|(w, days)| {
             let lo = w.iter().map(|p| p.hp).fold(f64::INFINITY, f64::min);
-            (1970. + w[0].t / 365.25, w[w.len() - 1].t - w[0].t, lo)
+            (1970. + w[0].t / 365.25, days, lo)
         })
         .collect();
     let dmax = pts.iter().map(|p| p.1).fold(30., f64::max) * 1.1;
