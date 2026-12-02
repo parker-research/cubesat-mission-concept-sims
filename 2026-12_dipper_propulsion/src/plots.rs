@@ -35,7 +35,11 @@ pub fn sweep(rows: &[Summary], path: &Path) -> Res {
     let root = BitMapBackend::new(path, (1560, 1040)).into_drawing_area();
     root.fill(&WHITE)?;
     let title = match rows.iter().find(|s| s.thruster == "none") {
-        Some(n) => format!("3U CubeSat dipper-orbit sweep  (lifetime from the start orbit with no propulsion: {:.0} days)", n.total_days),
+        Some(n) => format!(
+            "3U CubeSat dipper-orbit sweep  (lifetime from the start orbit with no propulsion: {}{:.0} days)",
+            if n.end == "max_days" { "more than " } else { "" },
+            n.total_days
+        ),
         None => "3U CubeSat dipper-orbit sweep".into(),
     };
     let root = root.titled(&title, ("sans-serif", 26))?;

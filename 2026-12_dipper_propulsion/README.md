@@ -13,10 +13,16 @@ cargo run --release -- run --thrust 0.05 --isp 230 --prop 0.4 --hp 130 --dip-day
 cargo test --release
 ```
 
-Mission profile simulated: circular start (default 400 km, 51.6°, ISS-deploy-like) → retrograde burns
-around apogee drop the perigee to the target → station-keeping (prograde at perigee restores the apogee
-when it falls >10 km; trims at apogee hold perigee within ±5 km) → propellant gone (or `--dip-days` over)
-→ coast to re-entry (80 km).
+Mission profile simulated: a 450 km circular, **noon-midnight sun-synchronous orbit** (SSO: inclination
+97.2°, set from J2 so the orbit plane keeps its angle to the Sun; ascending node at local noon on the start date,
+`--ltan 12`) → retrograde burns around apogee drop the perigee to the target → station-keeping (prograde at
+perigee restores the apogee when it falls >10 km; trims at apogee hold perigee within ±5 km) → propellant gone
+(or `--dip-days` over) → coast to re-entry (80 km). Use `--h0`, `--incl` or `--ltan` for other orbits.
+
+Where the dips happen: the first lowering burn is placed at the descending node (midnight side, equator), so
+the first perigee is at the noon-side equator. J2 then turns the perigee backwards around the orbit at
+~4°/day, so it passes over the south pole to the midnight-side equator in ~45 days and comes back in ~90.
+Short campaigns sample one local time and latitude band; long ones sample them all.
 
 ## Model
 
@@ -40,53 +46,57 @@ when it falls >10 km; trims at apogee hold perigee within ±5 km) → propellant
 ![sweep](sweep.png)
 ![timelines](timelines.png)
 
-## Results (default sweep, 2027-06 epoch)
+## Results (default sweep: 450 km noon-midnight SSO, 2027-06 epoch)
 
-| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | water resistojet: days at target perigee | coast to re-entry after last burn* | peak ½ρv³ |
+| target perigee | Δv used to get there from 450 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | water resistojet: days at target perigee | coast to re-entry after last burn* | peak ½ρv³ |
 |---|---|---|---|---|---|---|---|
-| 250 km | 45 m/s | 0.2–0.3 m/s/day | 414 | 1292 | 257 | 113–154 days | 0.02 kW/m² |
-| 200 km | 59 | 0.85 | 124 | 279 | 79 | 33–54 | 0.06 |
-| 180 km | 65 | 1.5 | 70 | 141 | 36 | 22–34 | 0.12 |
-| 160 km | 78 | 2.7 | 33 | can't hold† | 18 | 11–18 | 0.25 |
-| 150 km | 81 | 4 | 22 | can't hold | 11 | 10–12 | 0.4 |
-| 140 km | 84 | 6.3 | 13 | can't hold | 6.5 | 6–8 | 0.7 |
-| 130 km | 87 | 12 | 7 | can't hold | 2.9 | 3.5–4.2 | 1.5 |
-| 120 km | 90 | 23 | 3.4 | can't hold | 1.2 | 1.5–2.3 | 3.6 |
-| 110 km | 93 | 65 | 1.2 | can't hold | can't hold | 0.7–0.9 | 12 |
-| 100 km | 96 | 240 | can't hold (apogee sags; 0.3 d) | can't hold | can't hold | 0.1–0.3 | 55 |
+| 250 km | 59 m/s | 0.3–0.4 m/s/day | 263 | 810 | 162 | 131–187 days | 0.02 kW/m² |
+| 200 km | 80 | 0.9 | 99 | 245 | 48 | 37–70 | 0.08 |
+| 180 km | 87 | 1.4 | 58 | 137 | 28 | 24–41 | 0.12 |
+| 160 km | 92 | 2.9 | 26 | can't hold† | 7.2 | 12–23 | 0.29 |
+| 150 km | 95 | 3.8 | 19 | can't hold | 5.3 | 9–16 | 0.41 |
+| 140 km | 98 | 6.2 | 11 | can't hold | 2.5 | 7–11 | 0.75 |
+| 130 km | 101 | 11 | 5.9 | can't hold | 1.6 | 4.5–6.1 | 1.5 |
+| 120 km | 104 | 24 | 2.7 | can't hold | 0.5‡ | 2.0–2.9 | 4.6 |
+| 110 km | 107 | 68 | 0.9 | can't hold | can't hold | 0.6–1.2 | 18 |
+| 100 km | 118 | 390 | can't hold† | can't hold | can't hold | ~0.1 | 109 |
 
 \* The coast time depends on where the orbit is in its control cycle when the burns stop, not just on the
-target perigee. The apogee is somewhere in its 380–400 km sawtooth and the perigee within ±5 km of target.
+target perigee. The apogee is somewhere in its 440–450 km sawtooth and the perigee within ±5 km of target.
 J2 also keeps rotating the perigee toward or away from the equator, and because Earth is ~21 km fatter at the
 equator, a perigee drifting equatorward loses altitude with no drag at all. The range is the monoprop
 stopped at 10%, 30%, 50%, 70% and 90% of its propellant lifetime and at depletion
-(`run --hp <km> --dip-days <d>`). Expect about ±25% around the middle of the range.
+(`run --hp <km> --dip-days <d>`). Expect about ±25–30% around the middle of the range.
 
-† At 160 km the electrospray held the perigee, but drag outran it at apogee, which sagged from 390 to 284 km
-before the propellant ran out (it then re-entered 3.4 days later). Runs only count as holding if the apogee is
-still within 20 km of the start altitude when the burns stop. By that rule even the 100 mN monoprop doesn't hold
-100 km: its apogee fell to 339 km in the 0.3 days before its propellant ran out.
+† Held the perigee, but drag outran the thruster at apogee: the electrospray at 160 km let the apogee sag from
+450 to 301 km over 75 days, and the monoprop at 100 km to 298 km in 0.13 days, before the propellant ran out.
+Runs only count as holding if the apogee is still within 20 km of the start altitude when the burns stop.
+
+‡ Borderline: lowering to 120 km leaves the resistojet only ~12 m/s, gone in half a day, by which time the
+apogee had slipped to 429 km (just outside the 20 km rule).
 
 Takeaways:
 
 * **Thrust sets how deep you can go; total impulse sets how long.** With one ±45° burn window per orbit
   (~25% duty) the thrust needed to hold a perigee is roughly
-  `F_min ≈ m · (Δv/day) / (86400 · 0.25)`: ~0.5 mN at 160 km, ~0.75 mN at 150 km, ~4 mN at 120 km,
-  ~40 mN at 100 km. The 0.5 mN electric preset bottoms out at ~170–180 km; below that drag outruns it and
-  the apogee decays while it burns (× markers). The 5 mN water resistojet holds down to ~120 km, and a
-  ~100 mN chemical thruster down to ~110 km.
-* **Getting into the dip costs ~45–95 m/s** (the ideal impulsive Δv is ~5–10% less; the rest is the 45° burn windows).
-  Cold gas with 0.2 kg can't even reach a 250 km perigee; it would need ≳0.45 kg of propellant just to
-  get to 150 km, with nothing left to hold it.
-* **The water resistojet is thrust-rich but Isp-poor.** At 5 mN it can go about as deep as the monoprop,
-  but at 120 s it spends ~50–90 of its 124 m/s just lowering the perigee. That leaves a third to two-thirds of the monoprop's
-  time at target: ~11 days at 150 km, ~1 day at 120 km, ~80 days at 200 km. Water is safe, dense
-  and cheap to fly, so more tank (propellant) buys time almost linearly.
-* **Station-keeping cost grows steeply with depth**: ×5 from 200→150 km, ×6 from 150→120 km, ×10 from 120→100 km. With a 1U green monoprop
-  (~170 m/s), a 3U gets ~3 weeks at 150 km or ~3 days at 120 km. Dips below ~120 km are an hours-to-days
-  campaign, and ½ρv³ reaches several kW/m² (several times solar), so thermal design becomes a constraint too.
-* **Deorbit is fast and passive**: once the burns stop, a 150 km perigee orbit re-enters in ~10–12 days,
-  a 200 km one in ~5–8 weeks. Without propulsion the same 3U (end-on, 4 kg) would stay up ~4.4 years from 400 km.
+  `F_min ≈ m · (Δv/day) / (86400 · 0.25)`: ~0.5 mN at 160 km, ~0.7 mN at 150 km, ~4 mN at 120 km,
+  ~65 mN at 100 km. The 0.5 mN electric preset bottoms out at ~170–180 km; below that drag outruns it and
+  the apogee decays while it burns (× markers). The 5 mN water resistojet holds down to ~120–130 km, and
+  the ~100 mN monoprop down to ~110 km.
+* **Getting into the dip costs ~60–120 m/s** from 450 km, ~15 m/s more than from 400 km (the ideal impulsive
+  Δv is 57–101 m/s; the rest is the 45° burn windows). Cold gas with 0.2 kg (33 m/s) can't even reach a
+  250 km perigee.
+* **The water resistojet is thrust-rich but Isp-poor.** At 5 mN it can go nearly as deep as the monoprop,
+  but at 120 s it spends ~65–112 of its 124 m/s just lowering the perigee. That leaves a quarter to two-thirds
+  of the monoprop's time at target: ~5 days at 150 km, ~48 days at 200 km. Water is safe, dense and cheap to
+  fly, so more tank (propellant) buys time almost linearly; starting lower also helps.
+* **Station-keeping cost grows steeply with depth**: ×4 from 200→150 km, ×6 from 150→120 km, ×16 from
+  120→100 km. With a 1U green monoprop (~170 m/s), a 3U gets ~19 days at 150 km or ~3 days at 120 km. Dips
+  below ~120 km are an hours-to-days campaign, and ½ρv³ reaches several kW/m² (several times solar), so
+  thermal design becomes a constraint too.
+* **Deorbit is fast and passive**: once the burns stop, a 150 km perigee orbit re-enters in ~1.5–2 weeks,
+  a 200 km one in ~5–10 weeks. Without propulsion the same 3U (end-on, 4 kg) would stay up ~8 years from 450 km
+  (`run --thruster none --max-days 9000`; rough, as it runs past the end of the space-weather forecast).
 * A sensible 3U plan: electric propulsion for a long ~180–250 km campaign, or chemical for short, deep
   (110–130 km) dips at the end of the mission that double as the deorbit.
 
@@ -110,7 +120,11 @@ Terms and abbreviations used in this README, the command-line flags, the console
 * **J2**: the main term of Earth's gravity due to its equatorial bulge (flattening).
 * **Epoch** (`--epoch`): the simulated start date; it sets solar activity and so atmospheric density.
 * **ESA Daedalus**: a proposed European Space Agency Earth Explorer mission that dips to ~150 km.
-* **ISS**: International Space Station; many 3U CubeSats are deployed from it at ~400 km, 51.6°.
+* **SSO, sun-synchronous orbit**: a near-polar orbit (~97° at 450 km) whose plane turns 360° per year with J2,
+  so it keeps the same angle to the Sun. **Noon-midnight**: the plane contains the Sun line, so the orbit crosses
+  the equator at local noon and midnight (the opposite of a dawn-dusk orbit along the terminator).
+* **LTAN** (`--ltan`): local time of the ascending node, the local solar time where the orbit crosses the equator
+  heading north. **RAAN**: right ascension of the ascending node, its direction in inertial space.
 
 **Spacecraft and propulsion**
 

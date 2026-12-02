@@ -55,11 +55,14 @@ enum Cmd {
 #[derive(Args, Clone)]
 struct Cfg {
     /// Initial circular altitude [km] (also the apogee we keep restoring)
-    #[arg(long, default_value_t = 400.0)]
+    #[arg(long, default_value_t = 450.0)]
     h0: f64,
-    /// Inclination [deg]
-    #[arg(long, default_value_t = 51.6)]
-    incl: f64,
+    /// Inclination [deg] (default: sun-synchronous at --h0)
+    #[arg(long)]
+    incl: Option<f64>,
+    /// Local solar time of the ascending node at the start date [h]; 12 = noon-midnight orbit
+    #[arg(long, default_value_t = 12.0)]
+    ltan: f64,
     /// Start date (YYYY-MM-DD); sets solar activity via satkit's space-weather table
     #[arg(long, default_value = "2027-06-01")]
     epoch: String,
@@ -199,6 +202,19 @@ fn dp45(c: &Ctx, t: f64, y: &State, h: f64, dir: f64) -> (State, f64) {
     (yn, err)
 }
 
+/// Sun-synchronous inclination [rad] for a circular orbit of radius a: J2 nodal drift = the Sun's 360 deg/year.
+fn sso_incl(a: f64) -> f64 {
+    let sun_rate = 2.0 * std::f64::consts::PI / (365.2422 * 86400.0);
+    let n = (MU / a.powi(3)).sqrt();
+    (-sun_rate / (1.5 * J2 * (RE / a).powi(2) * n)).acos()
+}
+
+/// Right ascension of the ascending node [rad] that puts it at local solar time `ltan` hours at `epoch`.
+fn raan_for_ltan(epoch: &Instant, ltan: f64) -> f64 {
+    let s = satkit::lpephem::sun::pos_gcrf(epoch);
+    s[1].atan2(s[0]) + ((ltan - 12.0) * 15.0).to_radians()
+}
+
 /// Speed at radius r on an orbit with apsis radii r1, r2 (vis-viva).
 fn vis(r: f64, r1: f64, r2: f64) -> f64 {
     (MU * (2.0 / r - 2.0 / (r1 + r2))).sqrt()
@@ -249,8 +265,11 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
 
     let r0 = RE + ha_t;
     let v0 = (MU / r0).sqrt();
-    let i = cfg.incl.to_radians();
-    let mut y: State = [r0, 0.0, 0.0, 0.0, v0 * i.cos(), v0 * i.sin(), cfg.mass];
+    let i = cfg.incl.map_or_else(|| sso_incl(r0), f64::to_radians);
+    let raan = raan_for_ltan(&epoch, cfg.ltan);
+    // start at the ascending node
+    let (so, co) = raan.sin_cos();
+    let mut y: State = [r0 * co, r0 * so, 0.0, -v0 * so * i.cos(), v0 * co * i.cos(), v0 * i.sin(), cfg.mass];
     let (mut t, mut dt) = (0.0f64, 10.0f64);
 
     let mut out = log.map(|p| {
@@ -549,6 +568,18 @@ mod tests {
         }
         // 1e-7 of orbital energy ~ 0.7 m/day of semi-major axis, far below drag decay
         assert!(((en(&y) - e0) / e0).abs() < 1e-7, "{}", (en(&y) - e0) / e0);
+    }
+
+    /// SSO at 450 km is ~97.2 deg, and a noon LTAN puts the start point on the sunward side of Earth.
+    #[test]
+    fn noon_midnight_sso() {
+        let i = sso_incl(RE + 450e3).to_degrees();
+        assert!((i - 97.2).abs() < 0.1, "{i}");
+        let ep = Instant::from_date(2027, 6, 1).unwrap();
+        let s = satkit::lpephem::sun::pos_gcrf(&ep);
+        let raan = raan_for_ltan(&ep, 12.0);
+        let cos = (raan.cos() * s[0] + raan.sin() * s[1]) / s.norm();
+        assert!(cos > 0.9, "{cos}"); // = cos(solar declination, ~22 deg in June)
     }
 
     /// Hohmann-style perigee drop 400 -> 150 km needs ~73 m/s.
