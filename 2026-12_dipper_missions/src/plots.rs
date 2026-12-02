@@ -64,7 +64,7 @@ pub fn mission(path: &Path, o: &Obj, c: &Cli) -> Res {
     Ok(())
 }
 
-pub fn grid(path: &Path, objs: &[Obj], c: &Cli) -> Res {
+pub fn grid(path: &Path, objs: &[&Obj], c: &Cli) -> Res {
     let cols = 3;
     let rows = objs.len().div_ceil(cols).max(1);
     let root = BitMapBackend::new(path, (cols as u32 * 640, rows as u32 * 360)).into_drawing_area();

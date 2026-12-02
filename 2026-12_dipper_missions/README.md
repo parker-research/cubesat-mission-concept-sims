@@ -8,7 +8,7 @@ and plots perigee/apogee for every mission it finds. It is the real-world compan
 
 ```sh
 just fetch          # uv run fetch.py: slow-ish, ~1.2 GB into data/, resumable per year (HF_TOKEN from ../.env)
-just analyse        # cargo run --release: ~15 s -> out/dips.csv, out/missions/<norad>_<name>_<cospar>.png
+just analyse        # cargo run --release: ~15 s -> out/dips.csv, out/missions/<category>/<norad>_<name>_<cospar>.png
                     #   (--plain-filenames: <norad>.png), overview + grid
 cargo run --release -- --hp-max 180 --min-days 30   # stricter definition
 cargo test --release
@@ -32,6 +32,12 @@ dataset's terms once on its HF page.
    Drag can only lower a, so each rise is a thruster burn. A natural decay through 200 km never
    qualifies. Rocket bodies and debris (SATCAT `R/B`, `DEB`) are dropped: their only "rises" are TLE noise.
 
+5. **Category** (`category` column, `out/missions/military/` vs `out/missions/potentially_scientific/`):
+   *military* = US NRO cover names ("OPS …") or Soviet/Russian "COSMOS …". Among satellites held this low,
+   these are the film-return photo-reconnaissance programmes. Everything else is *potentially scientific*,
+   including China's dual-use FSW recoverable satellites. `top_missions.png` shows the longest non-military
+   missions plus at most 3 military ones (`--grid-military`).
+
 No satkit here: the analysis only needs the TLE mean elements, so it never propagates an orbit.
 
 ![overview](overview.png)
@@ -42,7 +48,7 @@ No satkit here: the analysis only needs the TLE mean elements, so it never propa
 **164 satellites, 165 dips.** `out/dips.csv` has one row per dip, with `days_below` (summed over its dives),
 `span_days` and `dives`. Its `min_perigee_km` includes the final plunge when the dip ends in re-entry
 (`reentered = true`). 22 dips have more than one dive. Most are reconnaissance satellites whose saw-tooth
-re-boosts lift the perigee just above 200 km between dives (e.g. Cosmos 2495: 9 dives, 50 days below).
+re-boosts lift the perigee just above 200 km between dives (e.g. Cosmos 2495: 9 dives, 50 days below). 156 satellites (157 dips) are military and 8 potentially scientific.
 
 | owner | satellites | dip starts | median / longest dip (days below 200 km) | what they are |
 |---|---|---|---|---|

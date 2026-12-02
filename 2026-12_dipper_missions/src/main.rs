@@ -50,6 +50,9 @@ pub struct Cli {
     /// Missions (longest dips first) in the README grid figure
     #[arg(long, default_value_t = 12)]
     grid: usize,
+    /// At most this many of the grid's missions are military (the rest are the others)
+    #[arg(long, default_value_t = 3)]
+    grid_military: usize,
     /// Name mission plots just <norad>.png instead of <norad>_<name>_<cospar>.png
     #[arg(long)]
     plain_filenames: bool,
@@ -92,6 +95,17 @@ fn median3(p: &mut [Pt]) {
         let (x, y, z) = (q[i - 1], q[i], q[i + 1]);
         p[i] = Pt { t: y.t, hp: m(x.hp, y.hp, z.hp), ha: m(x.ha, y.ha, z.ha), a: m(x.a, y.a, z.a) };
     }
+}
+
+const CATEGORIES: [&str; 2] = ["military", "potentially_scientific"];
+
+/// Known military by name: US NRO reconnaissance cover names ("OPS ...") and Soviet/Russian
+/// "COSMOS ..." satellites, which among objects held this low for weeks are Yantar/Kobalt
+/// photo-reconnaissance. Everything else (science, tech demos, China's dual-use FSW) is
+/// potentially scientific.
+fn category(o: &Obj) -> &'static str {
+    let mil = o.name.starts_with("OPS ") || (o.name.starts_with("COSMOS ") && o.owner == "CIS");
+    CATEGORIES[if mil { 0 } else { 1 }]
 }
 
 /// Mission plot file name: `<norad>_<name>_<cospar>.png`, name made filesystem-safe.
@@ -138,7 +152,9 @@ fn find_dips(p: &[Pt], c: &Cli) -> Vec<Dip> {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let c = Cli::parse();
-    fs::create_dir_all(c.out.join("missions"))?;
+    for cat in CATEGORIES {
+        fs::create_dir_all(c.out.join("missions").join(cat))?;
+    }
     let db = Connection::open_in_memory()?;
     let glob = c.data.join("tle_*.parquet");
     let t0 = std::time::Instant::now();
@@ -203,7 +219,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         db.query_row("SELECT strftime(to_timestamp(? * 86400), '%Y-%m-%d')", [t], |r| r.get(0))
     };
     let mut csv = fs::File::create(c.out.join("dips.csv"))?;
-    writeln!(csv, "norad_id,name,type,owner,intl_designator,dip_start,dip_end,days_below,span_days,dives,min_perigee_km,median_perigee_km,median_apogee_km,boosts,boost_total_km,reentered")?;
+    writeln!(csv, "norad_id,name,type,owner,intl_designator,category,dip_start,dip_end,days_below,span_days,dives,min_perigee_km,median_perigee_km,median_apogee_km,boosts,boost_total_km,reentered")?;
     for o in &objs {
         for d in &o.dips {
             let w: Vec<Pt> = d.dives.iter().flat_map(|&(a, b)| o.pts[a..=b].to_vec()).collect();
@@ -215,19 +231,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             let min_hp = w.iter().map(|p| p.hp).fold(f64::INFINITY, f64::min);
             writeln!(
                 csv,
-                "{},\"{}\",{},{},{},{},{},{:.0},{:.0},{},{:.0},{:.0},{:.0},{},{:.1},{}",
-                o.id, o.name, o.kind, o.owner, o.intl,
+                "{},\"{}\",{},{},{},{},{},{},{:.0},{:.0},{},{:.0},{:.0},{:.0},{},{:.1},{}",
+                o.id, o.name, o.kind, o.owner, o.intl, category(o),
                 date(o.pts[d.i0].t)?, date(o.pts[d.i1].t)?, d.days, o.pts[d.i1].t - o.pts[d.i0].t, d.dives.len(),
                 min_hp, med(|p| p.hp), med(|p| p.ha), d.boosts, d.boost_km,
                 d.i1 + 1 == o.pts.len()
             )?;
         }
-        plots::mission(&c.out.join(format!("missions/{}", plot_file(o, c.plain_filenames))), o, &c)?;
+        plots::mission(&c.out.join(format!("missions/{}/{}", category(o), plot_file(o, c.plain_filenames))), o, &c)?;
     }
     plots::overview(&c.out.join("overview.png"), &objs)?;
-    plots::grid(&c.out.join("top_missions.png"), &objs[..objs.len().min(c.grid)], &c)?;
+    // Grid: the longest non-military missions, then at most --grid-military military ones.
+    let (mil, sci): (Vec<&Obj>, Vec<&Obj>) = objs.iter().partition(|o| category(o) == CATEGORIES[0]);
+    let n_mil = c.grid_military.min(c.grid).min(mil.len());
+    let mut top: Vec<&Obj> = sci.into_iter().take(c.grid - n_mil).collect();
+    top.extend(mil.into_iter().take(n_mil));
+    plots::grid(&c.out.join("top_missions.png"), &top, &c)?;
     eprintln!(
-        "{} objects, {} dips -> {}/dips.csv, overview.png, top_missions.png, missions/*.png",
+        "{} objects, {} dips -> {}/dips.csv, overview.png, top_missions.png, missions/<category>/*.png",
         objs.len(),
         objs.iter().map(|o| o.dips.len()).sum::<usize>(),
         c.out.display()
@@ -280,6 +301,18 @@ mod tests {
         let mut c = cli();
         c.campaign_gap = 10.;
         assert!(find_dips(&p, &c).is_empty());
+    }
+
+    #[test]
+    fn categories() {
+        let o = |name: &str, owner: &str| Obj {
+            id: 1, name: name.into(), kind: String::new(), owner: owner.into(),
+            intl: String::new(), pts: vec![], dips: vec![],
+        };
+        assert_eq!(category(&o("OPS 5642", "US")), "military");
+        assert_eq!(category(&o("COSMOS 2495", "CIS")), "military");
+        assert_eq!(category(&o("EXPLORER 55 (AE-5)", "US")), "potentially_scientific");
+        assert_eq!(category(&o("FSW-3 4", "PRC")), "potentially_scientific");
     }
 
     #[test]
