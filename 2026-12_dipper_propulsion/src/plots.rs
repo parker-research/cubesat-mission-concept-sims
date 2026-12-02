@@ -6,6 +6,26 @@ use std::{error::Error, path::Path};
 
 type Res = Result<(), Box<dyn Error>>;
 
+/// Spelled-out names for figures (the short ids stay as CLI/CSV values).
+fn thruster_name(id: &str) -> &str {
+    match id {
+        "coldgas" => "cold gas",
+        "monoprop" => "green monopropellant",
+        "electrospray" => "electrospray (electric)",
+        "none" => "no propulsion",
+        other => other,
+    }
+}
+
+fn end_name(id: &str) -> &str {
+    match id {
+        "reentry" => "re-entered after the last burn",
+        "reentry_while_burning" => "re-entered while still burning: could not hold perigee",
+        "max_days" => "still in orbit when the simulation stopped",
+        other => other,
+    }
+}
+
 const COLORS: [RGBColor; 4] = [RGBColor(31, 119, 180), RGBColor(255, 127, 14), RGBColor(44, 160, 44), RGBColor(214, 39, 40)];
 
 /// 2x2: dip days, station-keeping dv/day, coast-to-reentry days, peak heat vs target perigee (log y).
@@ -14,8 +34,8 @@ pub fn sweep(rows: &[Summary], path: &Path) -> Res {
     let root = BitMapBackend::new(path, (1560, 1040)).into_drawing_area();
     root.fill(&WHITE)?;
     let title = match rows.iter().find(|s| s.thruster == "none") {
-        Some(n) => format!("3U dipper sweep  (no-propulsion lifetime from start orbit: {:.0} d)", n.total_days),
-        None => "3U dipper sweep".into(),
+        Some(n) => format!("3U CubeSat dipper-orbit sweep  (lifetime from the start orbit with no propulsion: {:.0} days)", n.total_days),
+        None => "3U CubeSat dipper-orbit sweep".into(),
     };
     let root = root.titled(&title, ("sans-serif", 26))?;
     let thrusters: Vec<&str> = {
@@ -26,9 +46,9 @@ pub fn sweep(rows: &[Summary], path: &Path) -> Res {
     let (xlo, xhi) = rows.iter().fold((f64::MAX, f64::MIN), |(a, b), s| (a.min(s.hp_target), b.max(s.hp_target)));
     let panels: [(&str, fn(&Summary) -> f64); 4] = [
         ("days at target perigee (from reaching it until propellant is gone)", |s| s.dip_days),
-        ("station-keeping Δv [m/s per day]", |s| s.dv_per_day),
+        ("station-keeping velocity change Δv [m/s per day]", |s| s.dv_per_day),
         ("days to re-entry after last burn", |s| s.deorbit_days_after_stop),
-        ("peak FMF heat flux at perigee [kW/m²]", |s| s.peak_heat_kw),
+        ("peak free-molecular-flow heat flux ½ρv³ at perigee [kW/m²]", |s| s.peak_heat_kw),
     ];
     for (k, (area, (ylabel, f))) in root.split_evenly((2, 2)).iter().zip(panels).enumerate() {
         let vals: Vec<f64> = rows.iter().filter(|s| s.reached && s.thruster != "none").map(f).filter(|v| *v > 0.0).collect();
@@ -52,7 +72,7 @@ pub fn sweep(rows: &[Summary], path: &Path) -> Res {
             };
             let held = pts(true);
             ch.draw_series(LineSeries::new(held.clone(), c.stroke_width(2)))?
-                .label(*th)
+                .label(thruster_name(th))
                 .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], c.stroke_width(2)));
             ch.draw_series(held.into_iter().map(|p| Circle::new(p, 5, c.filled())))?;
             ch.draw_series(pts(false).into_iter().map(|p| Cross::new(p, 7, c.stroke_width(2))))?;
@@ -80,17 +100,17 @@ pub fn timelines(runs: &[&Summary], path: &Path) -> Res {
         let tmax = tr.last().map_or(1.0, |r| r.0);
         let ymax = tr.iter().fold(0.0f64, |a, r| a.max(r.2)) + 20.0;
         let mut ch = ChartBuilder::on(area)
-            .caption(format!("{}  hp target {} km  ({})", s.thruster, s.hp_target, s.end), ("sans-serif", 20))
+            .caption(format!("{}, target perigee {} km  ({})", thruster_name(&s.thruster), s.hp_target, end_name(&s.end)), ("sans-serif", 20))
             .margin(10)
             .x_label_area_size(35)
             .y_label_area_size(60)
             .build_cartesian_2d(0.0..tmax, 80.0..ymax)?;
-        ch.configure_mesh().x_desc("days since epoch").y_desc("altitude [km]").draw()?;
-        for (ph, c) in [("lower", COLORS[1]), ("dip", COLORS[2])] {
+        ch.configure_mesh().x_desc("days since start date (--epoch)").y_desc("altitude [km]").draw()?;
+        for (ph, label, c) in [("lower", "lowering perigee", COLORS[1]), ("dip", "holding target perigee", COLORS[2])] {
             let ts: Vec<f64> = tr.iter().filter(|r| r.3 == ph).map(|r| r.0).collect();
             if let (Some(a), Some(b)) = (ts.first(), ts.last()) {
                 ch.draw_series([Rectangle::new([(*a, 80.0), (*b, ymax)], c.mix(0.15).filled())])?
-                    .label(ph)
+                    .label(label)
                     .legend(move |(x, y)| Rectangle::new([(x, y - 6), (x + 20, y + 6)], c.mix(0.3).filled()));
             }
         }

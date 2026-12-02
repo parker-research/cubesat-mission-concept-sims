@@ -453,7 +453,15 @@ fn print_table(rows: &[Summary]) {
             s.thruster, s.hp_target, s.dv_capacity, s.dv_lower, s.days_to_dip, s.dip_days, s.hp_mean, s.dv_per_day,
             s.prop_g_per_day, s.peak_heat_kw, s.deorbit_days_after_stop, s.end
         );
-    }
+    }    println!(
+        "\nhp = target perigee altitude [km] | dv_cap = total velocity change (delta-v) the propellant can give [m/s]\n\
+         dv_low = delta-v spent lowering perigee to the target [m/s] | to_dip = days to reach the target perigee\n\
+         dip_d = days holding the target perigee, from reaching it until propellant is gone\n\
+         hp_mean = mean measured perigee altitude while holding [km] | dv/day = station-keeping delta-v [m/s per day]\n\
+         g/day = propellant used [grams per day] | kW/m2 = peak free-molecular-flow heat flux at perigee\n\
+         deorb_d = days from the last burn to re-entry | end: reentry = re-entered after the last burn,\n\
+         reentry_while_burning = could not hold perigee, max_days = still in orbit at the time limit"
+    );
 }
 
 fn main() {

@@ -72,3 +72,61 @@ Takeaways:
 
 Not modelled: attitude / tumbling (try `--area 0.02–0.034`), lift, thermal response, power for the
 electric thruster (~15–30 W at 0.5 mN is a lot for a 3U), more than one burn window per orbit.
+
+## Glossary
+
+Terms and abbreviations used in this README, the command-line flags, the console table and the CSV columns.
+
+**Orbit and mission**
+
+* **Apogee / perigee**: highest / lowest point of the orbit. **Apsis** (plural apsides): either one.
+* **ha / hp** (`--hp`, `hp_*` columns): apogee / perigee altitude, in km above the Earth ellipsoid.
+* **h0** (`--h0`): altitude of the circular starting orbit; the apogee is kept near it.
+* **Dipper orbit**: an elliptical orbit whose perigee dips into the upper atmosphere to sample it.
+* **Station-keeping**: the small, repeated burns that hold the orbit in place against drag.
+* **Prograde / retrograde**: thrusting along / against the direction of travel.
+* **True anomaly**: angle along the orbit measured from perigee; the burn windows are ±45° (`--arc`) around an apsis.
+* **Vis-viva**: the two-body equation for orbital speed at a given radius, used to plan each burn.
+* **J2**: the main term of Earth's gravity due to its equatorial bulge (flattening).
+* **Epoch** (`--epoch`): the simulated start date; it sets solar activity and so atmospheric density.
+* **ESA Daedalus**: a proposed European Space Agency Earth Explorer mission that dips to ~150 km.
+* **ISS**: International Space Station; many 3U CubeSats are deployed from it at ~400 km, 51.6°.
+
+**Spacecraft and propulsion**
+
+* **3U / 1U**: CubeSat size in 10 cm units; a 3U is 10 × 10 × 34 cm. **CDS**: the CubeSat Design Specification (it caps a 3U at 4 kg).
+* **Wet / dry mass**: with / without propellant.
+* **Δv, dv** (`dv_*` columns): delta-v, the velocity change a burn gives or a manoeuvre needs [m/s].
+  **dv_cap / dv_capacity**: total Δv the propellant can give, from the rocket equation.
+* **Isp** (`--isp`): specific impulse [s], how efficiently a thruster uses propellant (Δv = Isp · g₀ · ln(wet/dry)).
+* **mN**: millinewton (thrust). **F_min**: the minimum thrust needed to hold a given perigee.
+* **Cold gas**: compressed or liquefied gas (e.g. butane, R-236fa refrigerant) vented through a nozzle.
+* **Monoprop / green monopropellant**: a single liquid propellant decomposed over a catalyst;
+  **AF-M315E** (ASCENT) and **LMP-103S** are the low-toxicity ("green") propellants used in CubeSat modules.
+* **Electrospray**: electric propulsion that accelerates ions from an ionic liquid; high Isp, very low thrust.
+* **Total impulse**: thrust × burn time summed over the mission; it sets how much Δv the propellant buys.
+* **Duty cycle**: fraction of each orbit spent burning (~25% for one ±45° window).
+
+**Atmosphere and model**
+
+* **NRLMSISE-00**: the US Naval Research Laboratory empirical atmosphere model (density vs altitude, place, time and solar activity).
+* **Space weather**: solar radio flux (F10.7) and geomagnetic indices that drive upper-atmosphere density.
+* **Cd** (`--cd`): drag coefficient. **A** (`--area`): area facing the oncoming air [m²].
+* **Ram / ram-pointing**: the direction of travel through the air; flying end-on into it gives the least drag.
+* **FMF, free-molecular flow**: the regime where air molecules rarely collide with each other near the spacecraft (true above ~100–120 km).
+* **½ρv³** (`peak_heat_*` columns): free-stream kinetic energy flux, an upper bound on aerodynamic heating
+  in free-molecular flow (ρ = air density, v = speed relative to the air).
+* **Dormand–Prince 5(4)**: the adaptive-step Runge–Kutta integrator used to propagate the orbit.
+
+**Output columns** (`out/sweep.csv`; the console table uses shorter names for the same values)
+
+* `days_to_dip` (`to_dip`): days from start until the perigee first reaches the target (±5 km).
+* `dip_days` (`dip_d`): days holding the target perigee, from reaching it until the propellant is gone (or `--dip-days`).
+* `hp_mean_km`, `hp_min_km`: mean / lowest measured perigee while holding.
+* `dv_per_day_ms`, `prop_g_per_day`, `drag_dv_per_day_ms`: station-keeping Δv, propellant (grams) and Δv lost to drag, per day.
+* `reached`: the target perigee was reached. `sustained`: it was held until the propellant ran out.
+* `deorbit_days_after_stop` (`deorb_d`): days from the last burn to re-entry (80 km).
+* `end`: `reentry` (re-entered after the last burn), `reentry_while_burning` (thrust could not hold the perigee),
+  `max_days` (still in orbit at `--max-days`).
+* Per-orbit logs (`out/sweep_runs/*.csv`, `out/run_*.csv`): one row per perigee pass with `phase` = `lower`
+  (lowering perigee), `dip` (holding the target perigee) or `coast` (no more burns).
