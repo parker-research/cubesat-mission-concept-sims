@@ -1,0 +1,14 @@
+# Fetch (slow; streams ~0.8 GB of the 12.6 GB archive, resumable) then analyse
+default: fetch analyse
+
+# Download the slimmed TLE history + SATCAT into data/ (optional year range, e.g. `just fetch 1970 1980`)
+fetch *years:
+    uv run fetch.py {{years}}
+
+# Find dips -> out/, then copy the README figures here
+analyse *args:
+    cargo run --release -- {{args}}
+    cp out/overview.png out/top_missions.png .
+
+test:
+    cargo test --release
