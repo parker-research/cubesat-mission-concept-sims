@@ -95,7 +95,7 @@ struct Cfg {
     /// Restore apogee to h0 when it drops this far below it [km]
     #[arg(long, default_value_t = 10.0)]
     ha_band: f64,
-    /// Half-width of the burn window around each apsis [deg true anomaly]
+    /// Half-width of the burn window around each apsis [deg true anomaly]; the perigee window widens to 90 when needed
     #[arg(long, default_value_t = 45.0)]
     arc: f64,
     /// Stop station-keeping after this many days of dipping (default: until propellant is gone)
@@ -282,6 +282,8 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
     let (mut run_min, mut run_max) = (f64::MAX, f64::MIN);
     let mut prev_rv = 0.0;
     let (mut win, mut plan, mut done) = (Win::None, 0.0f64, 0.0f64);
+    // apogee-maintenance window: starts at --arc, widens (to 90 deg) when a burn can't finish inside it
+    let (mut peri_arc, mut next_peri_arc, mut last_peri_plan) = (arc, arc, 0.0f64);
     let (mut t_dip, mut t_stop): (Option<f64>, Option<f64>) = (None, None);
     let (mut dv_at_dip, mut dv_at_stop, mut drag_at_dip, mut drag_at_stop) = (0.0, 0.0, 0.0, 0.0);
     let mut ha_at_stop = 0.0;
@@ -378,13 +380,28 @@ fn simulate(cfg: &Cfg, log: Option<PathBuf>) -> Summary {
         };
         let new_win = if nu > std::f64::consts::PI - arc {
             Win::Apo
-        } else if nu < arc {
+        } else if nu < peri_arc {
             Win::Peri
         } else {
             Win::None
         };
         if new_win != win {
+            if win == Win::Peri && plan > 0.0 {
+                // widen only when losing ground to drag (unfinished burn and the top-up isn't shrinking);
+                // past 90 deg a prograde burn raises perigee more than apogee
+                next_peri_arc = if done < plan && plan >= last_peri_plan {
+                    (peri_arc + 10f64.to_radians()).min(std::f64::consts::FRAC_PI_2)
+                } else if done >= plan {
+                    (peri_arc - 2f64.to_radians()).max(arc)
+                } else {
+                    peri_arc
+                };
+                last_peri_plan = plan;
+            }
             win = new_win;
+            if win == Win::Apo {
+                peri_arc = next_peri_arc; // applied from the next perigee pass, so the window can't grow mid-pass
+            }
             done = 0.0;
             plan = 0.0;
             let (rp, ra) = (RE + hp_meas, RE + ha_meas);
@@ -580,6 +597,16 @@ mod tests {
         let raan = raan_for_ltan(&ep, 12.0);
         let cos = (raan.cos() * s[0] + raan.sin() * s[1]) / s.norm();
         assert!(cos > 0.9, "{cos}"); // = cos(solar declination, ~22 deg in June)
+    }
+
+    /// 0.5 mN can't restore the apogee at 150 km inside a 45 deg window; the window must widen so it holds.
+    #[test]
+    fn electrospray_holds_150km_with_adaptive_window() {
+        let Cmd::Run(cfg) = Cli::parse_from(["x", "run", "--thruster", "electrospray", "--hp", "150", "--dip-days", "10"]).cmd else {
+            unreachable!()
+        };
+        let s = simulate(&cfg, None);
+        assert!(s.reached && s.sustained, "{}", s.end);
     }
 
     /// Hohmann-style perigee drop 400 -> 150 km needs ~73 m/s.

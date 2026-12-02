@@ -111,11 +111,15 @@ pub fn timelines(runs: &[&Summary], path: &Path) -> Res {
             .y_label_area_size(60)
             .build_cartesian_2d(0.0..tmax, 80.0..ymax)?;
         ch.configure_mesh().x_desc("days since start date (--epoch)").y_desc("altitude [km]").draw()?;
-        for (ph, label, c) in [("lower", "lowering perigee", COLORS[1]), ("dip", "holding target perigee", COLORS[2])] {
-            let ts: Vec<f64> = tr.iter().filter(|r| r.3 == ph).map(|r| r.0).collect();
-            if let (Some(a), Some(b)) = (ts.first(), ts.last()) {
-                ch.draw_series([Rectangle::new([(*a, 80.0), (*b, ymax)], c.mix(0.15).filled())])?
-                    .label(label)
+        // same phase boundaries as the results table: start -> days_to_dip -> +dip_days
+        let spans = [
+            ("lowering perigee", COLORS[1], 0.0, s.days_to_dip),
+            ("holding target perigee", COLORS[2], s.days_to_dip, s.days_to_dip + s.dip_days),
+        ];
+        for (label, c, a, b) in spans {
+            if a.is_finite() && b.is_finite() {
+                ch.draw_series([Rectangle::new([(a, 80.0), (b, ymax)], c.mix(0.15).filled())])?
+                    .label(format!("{label} ({:.1} days)", b - a))
                     .legend(move |(x, y)| Rectangle::new([(x, y - 6), (x + 20, y + 6)], c.mix(0.3).filled()));
             }
         }

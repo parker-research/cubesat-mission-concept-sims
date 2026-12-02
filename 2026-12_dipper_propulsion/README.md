@@ -30,8 +30,13 @@ Short campaigns sample one local time and latitude band; long ones sample them a
 * NRLMSISE-00 density from [`satkit`](https://crates.io/crates/satkit), with its real/forecast
   space-weather record for `--epoch` (default 2027-06-01, declining Solar Cycle 25). Co-rotating
   atmosphere, constant Cd = 2.2, A = 0.01 m² (flying end-on, i.e. a ram-pointing, low-drag attitude), 4 kg wet.
-* Finite thrust along ±velocity inside a ±45° true-anomaly window around each apsis, rocket-equation
+* Finite thrust along ±velocity inside a ±45° true-anomaly window around each apsis (`--arc`), rocket-equation
   mass loss. Burns are planned once per pass from the measured apsis altitudes (vis-viva).
+* Adaptive apogee maintenance: if a perigee burn can't finish inside its window and the next top-up isn't
+  any smaller (i.e. drag is winning), the perigee window widens by 10° per orbit, up to ±90°. It narrows back
+  by 2° per orbit once burns finish. Past ±90° a prograde burn raises the perigee more than the apogee.
+  Wider windows are less efficient per m/s, so this costs low-thrust thrusters ~5% of their time at
+  180–200 km, but lets the 0.5 mN electrospray hold 150–160 km, which it otherwise can't.
 * "Peak heat" is the free-molecular stagnation energy flux ½ρv³ (no accommodation, no attitude).
 * Thruster presets are **generic class numbers, not datasheets** (swap in a vendor with
   `--thrust/--isp/--prop`):
@@ -50,16 +55,16 @@ Short campaigns sample one local time and latitude band; long ones sample them a
 
 | target perigee | Δv used to get there from 450 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | water resistojet: days at target perigee | coast to re-entry after last burn* | peak ½ρv³ |
 |---|---|---|---|---|---|---|---|
-| 250 km | 59 m/s | 0.3–0.4 m/s/day | 263 | 810 | 162 | 131–187 days | 0.02 kW/m² |
-| 200 km | 80 | 0.9 | 99 | 245 | 48 | 37–70 | 0.08 |
-| 180 km | 87 | 1.4 | 58 | 137 | 28 | 24–41 | 0.12 |
-| 160 km | 92 | 2.9 | 26 | can't hold† | 7.2 | 12–23 | 0.29 |
-| 150 km | 95 | 3.8 | 19 | can't hold | 5.3 | 9–16 | 0.41 |
-| 140 km | 98 | 6.2 | 11 | can't hold | 2.5 | 7–11 | 0.75 |
-| 130 km | 101 | 11 | 5.9 | can't hold | 1.6 | 4.5–6.1 | 1.5 |
-| 120 km | 104 | 24 | 2.7 | can't hold | 0.5‡ | 2.0–2.9 | 4.6 |
-| 110 km | 107 | 68 | 0.9 | can't hold | can't hold | 0.6–1.2 | 18 |
-| 100 km | 118 | 390 | can't hold† | can't hold | can't hold | ~0.1 | 109 |
+| 250 km | 59 m/s | 0.3–0.4 m/s/day | 263 | 810 | 167 | 131–187 days | 0.02 kW/m² |
+| 200 km | 80 | 0.9 | 99 | 235 | 47 | 37–70 | 0.08 |
+| 180 km | 87 | 1.4 | 58 | 130 | 26 | 24–41 | 0.12 |
+| 160 km | 92 | 2.9 | 26 | 69 | 7.4 | 12–23 | 0.29 |
+| 150 km | 95 | 3.8 | 19 | 46 | 4.9 | 9–16 | 0.41 |
+| 140 km | 98 | 6.2 | 11 | can't hold (31 d, apogee sags)† | 2.5 | 7–11 | 0.75 |
+| 130 km | 101 | 11 | 5.9 | can't hold | 1.2 | 4.5–6.1 | 1.5 |
+| 120 km | 104 | 24 | 2.7 | can't hold | 0.3‡ | 2.0–2.9 | 4.6 |
+| 110 km | 107 | 68 | 0.9 | can't hold | 0.05‡ | 0.6–1.2 | 18 |
+| 100 km | 118 | 390 | can't hold‡ | can't hold | can't reach‡ | ~0.1 | 109 |
 
 \* The coast time depends on where the orbit is in its control cycle when the burns stop, not just on the
 target perigee. The apogee is somewhere in its 440–450 km sawtooth and the perigee within ±5 km of target.
@@ -68,27 +73,29 @@ equator, a perigee drifting equatorward loses altitude with no drag at all. The 
 stopped at 10%, 30%, 50%, 70% and 90% of its propellant lifetime and at depletion
 (`run --hp <km> --dip-days <d>`). Expect about ±25–30% around the middle of the range.
 
-† Held the perigee, but drag outran the thruster at apogee: the electrospray at 160 km let the apogee sag from
-450 to 301 km over 75 days, and the monoprop at 100 km to 298 km in 0.13 days, before the propellant ran out.
+† Thrust-limited: even with the widest (±90°) perigee window, drag at a 140 km perigee takes out more per
+orbit than 0.5 mN can put back, and the apogee sagged to 417 km by the time the propellant ran out.
 Runs only count as holding if the apogee is still within 20 km of the start altitude when the burns stop.
 
-‡ Borderline: lowering to 120 km leaves the resistojet only ~12 m/s, gone in half a day, by which time the
-apogee had slipped to 429 km (just outside the 20 km rule).
+‡ Propellant-limited, not thrust-limited: lowering the perigee this far leaves only a few to ~12 m/s, gone
+within hours (the monoprop's apogee fell to 298 km in 0.13 days at 100 km; the resistojet can't even finish
+lowering to 100 km). Wider burn windows don't help here (they make lowering less efficient); only more
+propellant, or a lower starting orbit, does.
 
 Takeaways:
 
-* **Thrust sets how deep you can go; total impulse sets how long.** With one ±45° burn window per orbit
-  (~25% duty) the thrust needed to hold a perigee is roughly
-  `F_min ≈ m · (Δv/day) / (86400 · 0.25)`: ~0.5 mN at 160 km, ~0.7 mN at 150 km, ~4 mN at 120 km,
-  ~65 mN at 100 km. The 0.5 mN electric preset bottoms out at ~170–180 km; below that drag outruns it and
-  the apogee decays while it burns (× markers). The 5 mN water resistojet holds down to ~120–130 km, and
-  the ~100 mN monoprop down to ~110 km.
+* **Thrust sets how deep you can go; total impulse sets how long.** With the perigee burn window opened up
+  to ±90° (~50% duty, ~85% efficient) the thrust needed to hold a perigee is roughly
+  `F_min ≈ m · (Δv/day) / (86400 · 0.4)`: ~0.45 mN at 150 km, ~0.7 mN at 140 km, ~3 mN at 120 km,
+  ~45 mN at 100 km. The 0.5 mN electric preset bottoms out at ~150 km; below that drag outruns it and
+  the apogee decays while it burns (× markers). The 5 mN water resistojet and ~100 mN monoprop have the
+  thrust to go deeper (~110 km); there they run out of propellant within hours instead.
 * **Getting into the dip costs ~60–120 m/s** from 450 km, ~15 m/s more than from 400 km (the ideal impulsive
   Δv is 57–101 m/s; the rest is the 45° burn windows). Cold gas with 0.2 kg (33 m/s) can't even reach a
   250 km perigee.
 * **The water resistojet is thrust-rich but Isp-poor.** At 5 mN it can go nearly as deep as the monoprop,
   but at 120 s it spends ~65–112 of its 124 m/s just lowering the perigee. That leaves a quarter to two-thirds
-  of the monoprop's time at target: ~5 days at 150 km, ~48 days at 200 km. Water is safe, dense and cheap to
+  of the monoprop's time at target: ~5 days at 150 km, ~47 days at 200 km. Water is safe, dense and cheap to
   fly, so more tank (propellant) buys time almost linearly; starting lower also helps.
 * **Station-keeping cost grows steeply with depth**: ×4 from 200→150 km, ×6 from 150→120 km, ×16 from
   120→100 km. With a 1U green monoprop (~170 m/s), a 3U gets ~19 days at 150 km or ~3 days at 120 km. Dips
@@ -115,7 +122,7 @@ Terms and abbreviations used in this README, the command-line flags, the console
 * **Dipper orbit**: an elliptical orbit whose perigee dips into the upper atmosphere to sample it.
 * **Station-keeping**: the small, repeated burns that hold the orbit in place against drag.
 * **Prograde / retrograde**: thrusting along / against the direction of travel.
-* **True anomaly**: angle along the orbit measured from perigee; the burn windows are ±45° (`--arc`) around an apsis.
+* **True anomaly**: angle along the orbit measured from perigee; the burn windows are ±45° (`--arc`) around an apsis, and the perigee one can widen to ±90°.
 * **Vis-viva**: the two-body equation for orbital speed at a given radius, used to plan each burn.
 * **J2**: the main term of Earth's gravity due to its equatorial bulge (flattening).
 * **Epoch** (`--epoch`): the simulated start date; it sets solar activity and so atmospheric density.
@@ -141,7 +148,7 @@ Terms and abbreviations used in this README, the command-line flags, the console
 * **Resistojet**: an electrothermal thruster that heats propellant (here water, to steam) with an electric
   resistor before expanding it through a nozzle; better Isp than cold gas, more thrust than electrospray.
 * **Total impulse**: thrust × burn time summed over the mission; it sets how much Δv the propellant buys.
-* **Duty cycle**: fraction of each orbit spent burning (~25% for one ±45° window).
+* **Duty cycle**: fraction of each orbit spent burning (~25% for one ±45° window, ~50% at ±90°).
 
 **Atmosphere and model**
 
