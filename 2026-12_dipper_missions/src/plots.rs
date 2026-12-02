@@ -7,6 +7,8 @@ type Res = Result<(), Box<dyn Error>>;
 
 const PERIGEE: RGBColor = RGBColor(200, 60, 40);
 const APOGEE: RGBColor = RGBColor(40, 90, 180);
+/// Mission plots whose apogee goes above this get a log altitude axis, so the perigee stays readable.
+const LOG_Y_ABOVE_KM: f64 = 1000.;
 
 /// Perigee and apogee vs days since the object's first TLE, zoomed to its dips (dives shaded).
 fn draw<DB: DrawingBackend>(area: &DrawingArea<DB, Shift>, o: &Obj, c: &Cli, font: u32) -> Res
@@ -21,38 +23,48 @@ where
     let shown: Vec<_> = p.iter().filter(|q| (x0..=x1).contains(&(q.t - t0))).collect();
     let ymax = shown.iter().map(|q| q.ha).fold(c.hp_max, f64::max) * 1.08;
     let name = if o.name.is_empty() { "?" } else { &o.name };
-    let mut ch = ChartBuilder::on(area)
-        .caption(format!("{name} — NORAD {} ({} {})", o.id, o.intl, o.owner), ("sans-serif", font))
+    let mut cb = ChartBuilder::on(area);
+    cb.caption(format!("{name} — NORAD {} ({} {})", o.id, o.intl, o.owner), ("sans-serif", font))
         .margin(8)
         .x_label_area_size(font * 2)
-        .y_label_area_size(font * 3)
-        .build_cartesian_2d(x0..x1, 80f64..ymax)?;
-    ch.configure_mesh()
-        .x_desc("days since first TLE")
-        .y_desc("altitude [km]")
-        .label_style(("sans-serif", font * 3 / 4))
-        .x_label_formatter(&|x| format!("{x:.0}"))
-        .y_label_formatter(&|y| format!("{y:.0}"))
-        .light_line_style(WHITE.mix(0.0))
-        .draw()?;
-    for &(i0, i1) in o.dips.iter().flat_map(|d| &d.dives) {
-        let (a, b) = (p[i0].t - t0, p[i1].t - t0);
-        ch.draw_series([Rectangle::new([(a, 80.), (b, ymax)], RGBColor(255, 200, 0).mix(0.18).filled())])?;
+        .y_label_area_size(font * 3);
+    // Linear and log y are different coordinate types, so the drawing below is a macro used for both.
+    macro_rules! plot {
+        ($ch:expr) => {{
+            let mut ch = $ch;
+            ch.configure_mesh()
+                .x_desc("days since first TLE")
+                .y_desc("altitude [km]")
+                .label_style(("sans-serif", font * 3 / 4))
+                .x_label_formatter(&|x| format!("{x:.0}"))
+                .y_label_formatter(&|y| format!("{y:.0}"))
+                .light_line_style(WHITE.mix(0.0))
+                .draw()?;
+            for &(i0, i1) in o.dips.iter().flat_map(|d| &d.dives) {
+                let (a, b) = (p[i0].t - t0, p[i1].t - t0);
+                ch.draw_series([Rectangle::new([(a, 80.), (b, ymax)], RGBColor(255, 200, 0).mix(0.18).filled())])?;
+            }
+            ch.draw_series(LineSeries::new([(x0, c.hp_max), (x1, c.hp_max)], BLACK.mix(0.4)))?
+                .label(format!("{:.0} km", c.hp_max))
+                .legend(|(x, y)| PathElement::new([(x, y), (x + 15, y)], BLACK.mix(0.4)));
+            for (lbl, col, f) in [("apogee", APOGEE, (|q| q.ha) as fn(&crate::Pt) -> f64), ("perigee", PERIGEE, |q| q.hp)] {
+                ch.draw_series(LineSeries::new(shown.iter().map(|q| (q.t - t0, f(q))), col.stroke_width(2)))?
+                    .label(lbl)
+                    .legend(move |(x, y)| PathElement::new([(x, y), (x + 15, y)], col.stroke_width(2)));
+            }
+            ch.configure_series_labels()
+                .position(SeriesLabelPosition::UpperRight)
+                .label_font(("sans-serif", font * 3 / 4))
+                .background_style(WHITE.mix(0.8))
+                .border_style(BLACK.mix(0.3))
+                .draw()?;
+        }};
     }
-    ch.draw_series(LineSeries::new([(x0, c.hp_max), (x1, c.hp_max)], BLACK.mix(0.4)))?
-        .label(format!("{:.0} km", c.hp_max))
-        .legend(|(x, y)| PathElement::new([(x, y), (x + 15, y)], BLACK.mix(0.4)));
-    for (lbl, col, f) in [("apogee", APOGEE, (|q| q.ha) as fn(&crate::Pt) -> f64), ("perigee", PERIGEE, |q| q.hp)] {
-        ch.draw_series(LineSeries::new(shown.iter().map(|q| (q.t - t0, f(q))), col.stroke_width(2)))?
-            .label(lbl)
-            .legend(move |(x, y)| PathElement::new([(x, y), (x + 15, y)], col.stroke_width(2)));
+    if ymax > LOG_Y_ABOVE_KM {
+        plot!(cb.build_cartesian_2d(x0..x1, (80f64..ymax).log_scale())?);
+    } else {
+        plot!(cb.build_cartesian_2d(x0..x1, 80f64..ymax)?);
     }
-    ch.configure_series_labels()
-        .position(SeriesLabelPosition::UpperRight)
-        .label_font(("sans-serif", font * 3 / 4))
-        .background_style(WHITE.mix(0.8))
-        .border_style(BLACK.mix(0.3))
-        .draw()?;
     Ok(())
 }
 

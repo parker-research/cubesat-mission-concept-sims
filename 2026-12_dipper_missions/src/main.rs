@@ -30,7 +30,7 @@ pub struct Cli {
     #[arg(long, default_value_t = 200.0)]
     pub hp_max: f64,
     /// Ignore dips with apogee above this (excludes GTO/HEO objects decaying slowly) [km]
-    #[arg(long, default_value_t = 2000.0)]
+    #[arg(long, default_value_t = 6000.0)]
     ha_max: f64,
     /// Least total time below --hp-max in a dip (summed over its dives) [days]
     #[arg(long, default_value_t = 21.0)]
