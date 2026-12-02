@@ -66,6 +66,8 @@ struct Run {
     /// one row per orbit: (days, perigee alt km, apogee alt km, apoapsis - periapsis radius km)
     track: Vec<(f64, f64, f64, f64)>,
     end: &'static str,
+    /// days from TLE epoch to re-entry or the time limit
+    days: f64,
 }
 
 impl Run {
@@ -187,19 +189,20 @@ fn simulate(cfg: &Cfg, mode: Mode, name: String, settings: &PropSettings) -> Run
         t = t1;
     }
     eprintln!("{name}: {end} after {:.1} days", (t - t0).as_days());
-    Run { name, track, end }
+    Run { name, track, end, days: (t - t0).as_days() }
 }
 
 fn plot(runs: &[Run], path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     const C: [RGBColor; 2] = [RGBColor(31, 119, 180), RGBColor(214, 39, 40)];
-    let root = BitMapBackend::new(path, (1200, 260 * runs.len() as u32)).into_drawing_area();
+    let root = BitMapBackend::new(path, (1800, 260 * runs.len() as u32)).into_drawing_area();
     root.fill(&WHITE)?;
     let tmax = runs.iter().filter_map(|r| r.track.last()).fold(1.0f64, |a, r| a.max(r.0));
     let ymax = runs.iter().flat_map(|r| &r.track).fold(0.0f64, |a, r| a.max(r.2)) + 20.0;
-    for (area, run) in root.split_evenly((runs.len(), 1)).iter().zip(runs) {
+    for (row, run) in root.split_evenly((runs.len(), 1)).iter().zip(runs) {
+        let (area, zoom) = row.split_horizontally(1150);
         let (td, hp, ha, d) = run.deepest();
         let cap = format!("{}: deepest ra-rp {d:.0} km (perigee {hp:.0} / apogee {ha:.0} km alt, day {td:.0}); {}", run.name, run.end);
-        let mut ch = ChartBuilder::on(area)
+        let mut ch = ChartBuilder::on(&area)
             .caption(cap, ("sans-serif", 18))
             .margin(10)
             .x_label_area_size(35)
@@ -212,6 +215,24 @@ fn plot(runs: &[Run], path: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], c.stroke_width(2)));
         }
         ch.configure_series_labels().position(SeriesLabelPosition::LowerLeft).background_style(WHITE.mix(0.8)).draw()?;
+
+        // zoom: from the first orbit with perigee below 250 km to re-entry, x = days before decay (negative)
+        let Some(i0) = run.track.iter().position(|r| r.1 < 250.0).filter(|_| run.end == "reentry") else {
+            zoom.titled("perigee never below 250 km before the time limit", ("sans-serif", 16))?;
+            continue;
+        };
+        let tail: Vec<_> = run.track[i0..].iter().map(|r| (r.0 - run.days, r.1, r.2)).collect();
+        let ztop = tail.iter().fold(0.0f64, |a, r| a.max(r.2)) + 10.0;
+        let mut zc = ChartBuilder::on(&zoom)
+            .caption(format!("perigee < 250 km to re-entry: {:.1} days", -tail[0].0), ("sans-serif", 18))
+            .margin(10)
+            .x_label_area_size(35)
+            .y_label_area_size(60)
+            .build_cartesian_2d(tail[0].0..0.0, H_END / 1e3..ztop)?;
+        zc.configure_mesh().x_desc("days until re-entry").y_desc("altitude [km]").draw()?;
+        for (c, apo) in [(C[0], true), (C[1], false)] {
+            zc.draw_series(LineSeries::new(tail.iter().map(|r| (r.0, if apo { r.2 } else { r.1 })), c.stroke_width(2)))?;
+        }
     }
     root.present()?;
     Ok(())
