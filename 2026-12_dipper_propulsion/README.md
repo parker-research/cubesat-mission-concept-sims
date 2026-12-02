@@ -5,6 +5,7 @@ perigee into the lower thermosphere / ionosphere to sample it, like ESA's Daedal
 dip, and how fast does it come down once the propellant runs out?
 
 ```sh
+just                                             # full sweep + refresh sweep.png / timelines.png here
 cargo run --release -- sweep                     # perigee x thruster grid, ~2 min on 6 cores
                                                  #   -> out/sweep.csv, sweep.png, timelines.png, sweep_runs/*.csv
 cargo run --release -- run --thruster electrospray --hp 170 --area 0.02   # -> out/run_*.csv + .png

@@ -1,0 +1,14 @@
+# Regenerate the committed figures (full sweep, ~2 min)
+default: sweep
+
+# Perigee x thruster sweep -> out/, then copy the README figures here
+sweep *args:
+    cargo run --release -- sweep {{args}}
+    cp out/sweep.png out/timelines.png .
+
+# One mission, e.g. `just run --thruster electrospray --hp 170`
+run *args:
+    cargo run --release -- run {{args}}
+
+test:
+    cargo test --release
