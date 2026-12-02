@@ -1,0 +1,7 @@
+# Full run to re-entry (~2 min on 6 cores) -> out/, then refresh the README figure
+default:
+    cargo run --release
+    cp out/timelines.png .
+
+test:
+    cargo test --release
