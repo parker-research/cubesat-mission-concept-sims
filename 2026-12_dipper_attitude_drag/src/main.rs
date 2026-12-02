@@ -36,13 +36,13 @@ struct Cfg {
     /// Output directory
     #[arg(long, default_value = "out")]
     out: PathBuf,
-    /// Mass [kg] (CDS 3U limit is 4 kg)
-    #[arg(long, default_value_t = 4.0)]
+    /// Mass [kg] (FrontierSat: 2.90 kg)
+    #[arg(long, default_value_t = 2.90)]
     mass: f64,
-    /// Ram area when streamlined, end-on [m^2]
+    /// Ram area when streamlined, end-on [m^2] (FrontierSat: 10 x 10 cm)
     #[arg(long, default_value_t = 0.01)]
     area_low: f64,
-    /// Ram area with the highest-drag face forward [m^2] (0.034 = 3U long face; more with deployed panels)
+    /// Ram area with the highest-drag face forward [m^2] (FrontierSat: 10 x 34 cm long face; more with deployed panels)
     #[arg(long, default_value_t = 0.034)]
     area_high: f64,
     #[arg(long, default_value_t = 2.2)]
