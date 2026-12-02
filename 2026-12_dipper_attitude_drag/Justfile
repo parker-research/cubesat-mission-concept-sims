@@ -1,7 +1,9 @@
-# Full run to re-entry (~2 min on 6 cores) -> out/, then refresh the README figure
+# Both configurations to re-entry (~3 min on 6 cores) -> out/, then refresh the README figures
 default:
     cargo run --release
     cp out/timelines.png .
+    cargo run --release -- --out out/1m2_array --area-low 0.02 --area-high 1.0
+    cp out/1m2_array/timelines.png timelines_1m2_array.png
 
 test:
     cargo test --release

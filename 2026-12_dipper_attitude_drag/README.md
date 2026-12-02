@@ -5,7 +5,7 @@ choosing which face it points into the ram? Start: FrontierSat's TLE (NORAD 6901
 ~491 × 525 km, 97.4° SSO).
 
 ```sh
-just                                         # all runs to re-entry, ~2 min -> out/orbits.csv, timelines.png
+just                                         # all runs to re-entry, ~3 min -> out/, timelines*.png
 cargo run --release -- --area-high 0.1 --widths 90 --out out/panels   # e.g. with deployed panels
 cargo test --release
 ```
@@ -66,3 +66,29 @@ Takeaways:
 * For comparison, `../2026-12_dipper_propulsion` gets a 150 km perigee under a 450 km apogee with
   ~100 m/s of propellant. Attitude-controlled drag isn't a substitute for that. It could still trim the
   eccentricity a little, or speed up deorbit (always broadside cuts the lifetime from 11.9 to 6.4 yr).
+
+## Minor result: the extreme case, a 1 m² solar array
+
+What if the premise is pushed as far as it goes? Hypothetically, give the 3U a ~1 m² deployable array that can
+be turned face-on into the ram (1.0 m²) or edge-on (0.02 m², the body end plus the array edges):
+
+```sh
+cargo run --release -- --out out/1m2_array --area-low 0.02 --area-high 1.0
+```
+
+| attitude rule | lifetime | deepest apogee − perigee | perigee / apogee then | apogee when perigee crosses 250 km |
+|---|---|---|---|---|
+| always edge-on | 8.0 yr | 26 km (natural) | 494 / 528 km | ~282 km |
+| always face-on | 53 days | 35 km | 452 / 492 km | ~280 km |
+| face-on ±20° around apogee | 2.0 yr | 161 km | 236 / 399 km | ~408 km |
+| face-on ±45° around apogee | 340 days | 193 km | 260 / 453 km | ~442 km |
+| face-on ±90° around apogee | 128 days | 197 km | 185 / 382 km | ~434 km |
+
+![1 m² array timelines](timelines_1m2_array.png)
+
+With a 50:1 area ratio the premise does make a dipper: a ~250 km perigee under a ~400–450 km apogee.
+That geometry only lasts the final 6–26 days before re-entry (the right-hand plots), though. The ±20°
+law is the best compromise: it reaches a 236 × 399 km orbit and the satellite lasts 2 years, against
+months for the wider windows. Even here the apogee is dragged down with the perigee. A 50:1 ratio only
+buys ~2.4× the bare-3U depth (197 vs 81 km); the log scaling, ln(50) / ln(3.4), predicts ~3×.
+A sustained deep dip still needs propulsion.
