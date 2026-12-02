@@ -110,6 +110,26 @@ Takeaways:
 Not modelled: attitude / tumbling (try `--area 0.02–0.034`), lift, thermal response, power for the
 electric thruster (~15–30 W at 0.5 mN is a lot for a 3U), more than one burn window per orbit.
 
+### Do-it-yourself (DIY) thruster options
+
+Options a university lab could plausibly build, with mid-range specs from a 2026-12 CubeSat propulsion
+trade survey (not datasheets), at a 3.5 kg wet mass. Reaching 200 / 150 km from 450 km takes ~80 / 95 m/s;
+holding the perigee takes ~0.1 mN at 200 km, ~0.4 mN at 150 km and ~1 mN at 130 km (F_min above, at 3.5 kg).
+
+| DIY option | Verdict for a dipper | Sim result (3.5 kg) |
+|---|---|---|
+| **Water resistojet** (2 mN, Isp 80 s) | **Best DIY all-rounder, if the tank is big.** Thrust to hold 150 km; safest to handle. | 0.30 kg water = 70 m/s, can't reach 200 km. 0.45 kg = 108 m/s: 6.5 days lowering, **1.2 days at 150 km**, re-entry 11 days later. Can't reach 130 km. |
+| **ABS/GOX hybrid** (5 N, Isp 220 s, 0.2 kg) | **Deepest dips**, if the pressurized oxygen clears launch safety. | 127 m/s: **8.4 days at 150 km** or 1.1 days at 120 km; lowering takes hours. But holding needs a burn about every orbit (~250 ignitions at 150 km), likely beyond any demonstrated relight count. |
+| **Electrospray** (100 µN, Isp 1500 s, 0.05 kg) | **Longest campaign, shallow dips only:** bottoms out around 200 km at 100 µN. | 220 km: 100 days lowering, then **206 days holding**. |
+| Liquefied / compressed cold gas | Plenty of thrust, far too little Δv (5–40 m/s). | Butane, 20 mN, Isp 65 s, 0.2 kg = 37 m/s: can't reach even 250 km. |
+| PPT, vacuum arc, RF electrothermal | Out: ≤ 20 m/s can't lower from 450 km, and PPT / vacuum-arc thrust can't hold below ~250 km. | not run |
+
+The biggest lever is the starting orbit, not the thruster: most of the Δv goes into getting down, not staying
+down, so a lower deployment makes every option here (even cold gas) more usable. Not modelled: the hybrid's
+ignition count and minimum impulse bit, and power limits on the electric options (2–5× longer in calendar time).
+Reproduce a row with overrides, e.g.
+`just run --mass 3.5 --thruster resistojet --thrust 0.002 --isp 80 --prop 0.45 --hp 150` (thrust in newtons).
+
 ## Glossary
 
 Terms and abbreviations used in this README, the command-line flags, the console table and the CSV columns.
@@ -147,6 +167,10 @@ Terms and abbreviations used in this README, the command-line flags, the console
 * **Electrospray**: electric propulsion that accelerates ions from an ionic liquid; high Isp, very low thrust.
 * **Resistojet**: an electrothermal thruster that heats propellant (here water, to steam) with an electric
   resistor before expanding it through a nozzle; better Isp than cold gas, more thrust than electrospray.
+* **ABS/GOX hybrid**: a rocket burning a solid ABS-plastic grain with gaseous oxygen (GOX); restartable by re-igniting.
+* **PPT, pulsed plasma thruster**: ablates PTFE (Teflon) with capacitor-driven sparks. **Vacuum arc**: the same idea
+  with a metal cathode. **RF electrothermal**: heats gas with a radio-frequency plasma. **µN**: micronewton.
+* **Minimum impulse bit**: the smallest single burn a thruster can reliably deliver.
 * **Total impulse**: thrust × burn time summed over the mission; it sets how much Δv the propellant buys.
 * **Duty cycle**: fraction of each orbit spent burning (~25% for one ±45° window, ~50% at ±90°).
 
