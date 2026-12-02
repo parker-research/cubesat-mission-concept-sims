@@ -40,7 +40,7 @@ when it falls >10 km; trims at apogee hold perigee within ±5 km) → propellant
 
 ## Results (default sweep, 2027-06 epoch)
 
-| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days dipping | electrospray: days dipping | coast to re-entry after last burn | peak ½ρv³ |
+| target perigee | Δv used to get there from 400 km (monoprop) | station-keeping Δv | monoprop: days at target perigee | electrospray: days at target perigee | coast to re-entry after last burn | peak ½ρv³ |
 |---|---|---|---|---|---|---|
 | 250 km | 45 m/s | 0.2–0.3 m/s/day | 414 | 1292 | ~130–170 d | 0.02 kW/m² |
 | 200 km | 59 | 0.85 | 124 | 279 | ~33 d | 0.06 |

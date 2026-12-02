@@ -25,7 +25,7 @@ pub fn sweep(rows: &[Summary], path: &Path) -> Res {
     };
     let (xlo, xhi) = rows.iter().fold((f64::MAX, f64::MIN), |(a, b), s| (a.min(s.hp_target), b.max(s.hp_target)));
     let panels: [(&str, fn(&Summary) -> f64); 4] = [
-        ("days of dipping (until propellant is gone)", |s| s.dip_days),
+        ("days at target perigee (from reaching it until propellant is gone)", |s| s.dip_days),
         ("station-keeping Δv [m/s per day]", |s| s.dv_per_day),
         ("days to re-entry after last burn", |s| s.deorbit_days_after_stop),
         ("peak FMF heat flux at perigee [kW/m²]", |s| s.peak_heat_kw),
