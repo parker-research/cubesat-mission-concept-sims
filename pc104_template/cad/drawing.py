@@ -88,8 +88,8 @@ def main() -> None:  # noqa: PLR0915
             ax.add_patch(Circle(p(x, y), d / 2, fill=False, lw=0.3))
     for i, (x, y) in enumerate(spec.mount_holes):  # Centre marks + labels.
         cx, cy = p(x, y)
-        ax.plot([cx - 2.4, cx + 2.4], [cy, cy], lw=0.2, c="k")
-        ax.plot([cx, cx], [cy - 2.4, cy + 2.4], lw=0.2, c="k")
+        ax.plot([cx - 2, cx + 2], [cy, cy], lw=0.2, c="k")
+        ax.plot([cx, cx], [cy - 2, cy + 2], lw=0.2, c="k")
         left = x < 45  # noqa: PLR2004
         lx, ly = (3.2, 0) if left else (-3.5, 0 if y > 45 else -2)  # noqa: PLR2004
         ax.text(
@@ -102,6 +102,24 @@ def main() -> None:  # noqa: PLR0915
             va="center",
         )
     ax.plot(*p(0, 0), "k+", ms=6, mew=0.4)
+
+    # Header names and pin 1 (square around the pin-1 hole).
+    pin1 = spec.header_pin1()
+    for name, (x, y) in pin1.items():
+        s = spec.header_pitch * 0.8
+        px, py = p(x, y)
+        ax.add_patch(
+            Rectangle((px - s / 2, py - s / 2), s, s, fill=False, lw=0.6)
+        )
+        ax.text(
+            px + spec.header_pitch / 2,
+            py + 2.0,
+            name,
+            fontsize=6,
+            weight="bold",
+            ha="center",
+            va="center",
+        )
 
     # Overall size.
     bb = board_outline().bounding_box()
@@ -130,9 +148,10 @@ def main() -> None:  # noqa: PLR0915
         ("ABCD"[i], f"{x:.3f}", f"{y:.3f}", f"{spec.mount_hole_dia:.2f}")
         for i, (x, y) in enumerate(spec.mount_holes)
     ]
-    rows.append(
-        ("Header", f"{hx:.3f}", f"{hy:.3f}", f"{spec.header_hole_dia:.2f}")
-    )
+    rows += [
+        (f"{n} pin 1", f"{x:.3f}", f"{y:.3f}", f"{spec.header_hole_dia:.2f}")
+        for n, (x, y) in pin1.items()
+    ]
     tx, ty = 25, 118
     ax.text(
         tx,
@@ -154,9 +173,10 @@ def main() -> None:  # noqa: PLR0915
     ax.text(
         tx,
         ty - len(rows) * 4.5 - 2,
-        f"Header = first of {len(hdr)} holes: {spec.header_cols} cols x "
-        f"{spec.header_rows} rows,\n{spec.header_pitch} mm pitch "
-        "(two 2x26 stack headers side by side).",
+        f"Stack headers H1 (left) and H2 (right): 2 x {spec.header_rows} "
+        f"each, {spec.header_pitch} mm pitch,\n{len(hdr)} holes. Pin 1 = "
+        "square. Pin 2 is beside it; odd pins in the\nleft column, "
+        "numbering runs down to pins 51/52.",
         fontsize=7,
         va="top",
     )

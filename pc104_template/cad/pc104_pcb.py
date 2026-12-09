@@ -39,6 +39,16 @@ class Spec:
         """Post initialization checks."""
         assert self.header_cols * self.header_rows == 104  # noqa: PLR2004
 
+    def header_pin1(self) -> dict[str, tuple[float, float]]:
+        """Pin 1 of H1 (left 2 columns) and H2 (right 2), as in eps2.
+
+        Pin 1 is the top hole of the header's left column, pin 2 is beside it,
+        and numbering runs down the rows to pins 51/52 at the bottom.
+        """
+        x0, y0 = self.header_first_hole
+        top = y0 + (self.header_rows - 1) * self.header_pitch
+        return {"H1": (x0, top), "H2": (x0 + 2 * self.header_pitch, top)}
+
     def header_holes(self) -> list[tuple[float, float]]:
         """Centres of all stack header holes."""
         x0, y0 = self.header_first_hole
