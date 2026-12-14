@@ -15,6 +15,7 @@
 use clap::Parser;
 use plotters::prelude::*;
 use satkit::mathtypes::{Vector3, Vector6};
+use satkit::lpephem::sun;
 use satkit::orbitprop::{PropSettings, SatPropertiesSimple, TideModel, propagate};
 use satkit::{Duration, Instant, TLE};
 use std::f64::consts::{PI, TAU};
@@ -59,12 +60,26 @@ struct Cfg {
 enum Mode {
     Fixed(f64),  // constant ram area [m^2]
     Dipper(f64), // broadside within this half-width [rad] of the last apogee, end-on elsewhere
+    /// end-on in eclipse; in sunlight a long face squarely at the sun, rolled about the sun line for least drag
+    SunTracking,
+}
+
+/// One orbit's extremes. "Where" = geocentric latitude [deg] and local solar time [h] of that point.
+#[derive(Clone, Copy, Default)]
+struct Orbit {
+    days: f64,
+    hp: f64, // perigee altitude [km]
+    ha: f64, // apogee altitude [km]
+    depth: f64, // apoapsis - periapsis radius [km]
+    lat_p: f64,
+    lst_p: f64,
+    lat_a: f64,
+    lst_a: f64,
 }
 
 struct Run {
     name: String,
-    /// one row per orbit: (days, perigee alt km, apogee alt km, apoapsis - periapsis radius km)
-    track: Vec<(f64, f64, f64, f64)>,
+    track: Vec<Orbit>,
     end: &'static str,
     /// days from TLE epoch to re-entry or the time limit
     days: f64,
@@ -72,8 +87,8 @@ struct Run {
 
 impl Run {
     /// Orbit with the largest apoapsis - periapsis radius (orbit shape; altitudes also carry Earth's 21 km flattening).
-    fn deepest(&self) -> (f64, f64, f64, f64) {
-        self.track.iter().copied().max_by(|a, b| a.3.total_cmp(&b.3)).unwrap_or_default()
+    fn deepest(&self) -> Orbit {
+        self.track.iter().copied().max_by(|a, b| a.depth.total_cmp(&b.depth)).unwrap_or_default()
     }
 }
 
@@ -95,6 +110,17 @@ fn arg_lat(r: &Vector3, v: &Vector3) -> f64 {
 fn wrap(x: f64) -> f64 {
     let y = x.rem_euclid(TAU);
     if y > PI { y - TAU } else { y }
+}
+
+/// (geocentric latitude [deg], local solar time [h]) of r, given the sun position in the same frame.
+fn where_(r: &Vector3, sun: &Vector3) -> (f64, f64) {
+    ((r[2] / r.norm()).asin().to_degrees(), (12.0 + wrap(r[1].atan2(r[0]) - sun[1].atan2(sun[0])).to_degrees() / 15.0).rem_euclid(24.0))
+}
+
+/// Ram cross-section of a box with a long face (area a_long) normal to the sun and its long axis rolled
+/// into the velocity, so the end face (a_end) takes the rest: c = cos(angle between sun and velocity).
+fn sun_tracking_area(a_long: f64, a_end: f64, c: f64) -> f64 {
+    a_long * c.abs() + a_end * (1.0 - c * c).max(0.0).sqrt()
 }
 
 fn split(pv: &Vector6) -> (Vector3, Vector3) {
@@ -134,13 +160,24 @@ fn simulate(cfg: &Cfg, mode: Mode, name: String, settings: &PropSettings) -> Run
     let (r0, v0) = split(&pv);
     let (mut prev_u, mut swept) = (arg_lat(&r0, &v0), 0.0);
     let (mut hmin, mut hmax, mut rmin, mut rmax, mut u_rmax) = (f64::MAX, f64::MIN, f64::MAX, 0.0, 0.0);
+    let (mut at_p, mut at_a) = ((0.0, 0.0), (0.0, 0.0)); // where_() of the lowest / highest point
 
     'outer: while (t - t0).as_days() < cfg.max_days {
         let (r, v) = split(&pv);
         let a = 1.0 / (2.0 / r.norm() - v.norm_squared() / MU);
         let n = (MU / a.powi(3)).sqrt();
         let u = arg_lat(&r, &v);
+        let sun_p = sun::pos_gcrf(&t); // moves < 0.1 deg per arc
         let (area, du) = match (mode, u_apo) {
+            (Mode::SunTracking, _) => {
+                // 10 deg arcs; attitude set from the arc midpoint, found by rotating r, v there (circular orbit)
+                let phi = 5f64.to_radians();
+                let (rh, vh) = (r / r.norm(), v / v.norm());
+                let (rm, vm) = (r * phi.cos() + vh * (r.norm() * phi.sin()), vh * phi.cos() - rh * phi.sin());
+                let lit = sun::shadowfunc(&sun_p, &rm) > 0.5;
+                let area = if lit { sun_tracking_area(cfg.area_high, cfg.area_low, vm.dot(&sun_p) / sun_p.norm()) } else { cfg.area_low };
+                (area, 2.0 * phi)
+            }
             (Mode::Fixed(ar), _) => (ar, PI),
             (Mode::Dipper(_), None) => (cfg.area_low, TAU), // first orbit: just measure where the apogee is
             (Mode::Dipper(w), Some(ua)) => {
@@ -170,8 +207,12 @@ fn simulate(cfg: &Cfg, mode: Mode, name: String, settings: &PropSettings) -> Run
                 t = t + Duration::from_seconds(dt * k as f64 / ns as f64);
                 break 'outer;
             }
-            hmin = hmin.min(h);
-            hmax = hmax.max(h);
+            if h < hmin {
+                (hmin, at_p) = (h, where_(&rk, &sun_p));
+            }
+            if h > hmax {
+                (hmax, at_a) = (h, where_(&rk, &sun_p));
+            }
             rmin = rmin.min(rk.norm());
             if rk.norm() > rmax {
                 (rmax, u_rmax) = (rk.norm(), uk);
@@ -179,7 +220,9 @@ fn simulate(cfg: &Cfg, mode: Mode, name: String, settings: &PropSettings) -> Run
             swept += wrap(uk - prev_u);
             prev_u = uk;
             if swept >= TAU {
-                track.push(((t - t0).as_days() + dt * k as f64 / ns as f64 / 86400.0, hmin / 1e3, hmax / 1e3, (rmax - rmin) / 1e3));
+                let days = (t - t0).as_days() + dt * k as f64 / ns as f64 / 86400.0;
+                let (hp, ha, depth) = (hmin / 1e3, hmax / 1e3, (rmax - rmin) / 1e3);
+                track.push(Orbit { days, hp, ha, depth, lat_p: at_p.0, lst_p: at_p.1, lat_a: at_a.0, lst_a: at_a.1 });
                 u_apo = Some(u_rmax);
                 swept -= TAU;
                 (hmin, hmax, rmin, rmax) = (f64::MAX, f64::MIN, f64::MAX, 0.0);
@@ -196,12 +239,15 @@ fn plot(runs: &[Run], path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     const C: [RGBColor; 2] = [RGBColor(31, 119, 180), RGBColor(214, 39, 40)];
     let root = BitMapBackend::new(path, (1800, 260 * runs.len() as u32)).into_drawing_area();
     root.fill(&WHITE)?;
-    let tmax = runs.iter().filter_map(|r| r.track.last()).fold(1.0f64, |a, r| a.max(r.0));
-    let ymax = runs.iter().flat_map(|r| &r.track).fold(0.0f64, |a, r| a.max(r.2)) + 20.0;
+    let tmax = runs.iter().filter_map(|r| r.track.last()).fold(1.0f64, |a, r| a.max(r.days));
+    let ymax = runs.iter().flat_map(|r| &r.track).fold(0.0f64, |a, r| a.max(r.ha)) + 20.0;
     for (row, run) in root.split_evenly((runs.len(), 1)).iter().zip(runs) {
         let (area, zoom) = row.split_horizontally(1150);
-        let (td, hp, ha, d) = run.deepest();
-        let cap = format!("{}: deepest ra-rp {d:.0} km (perigee {hp:.0} / apogee {ha:.0} km alt, day {td:.0}); {}", run.name, run.end);
+        let o = run.deepest();
+        let cap = format!(
+            "{}: deepest ra-rp {:.0} km (perigee {:.0} km at {:.0}° lat / apogee {:.0} km at {:.0}° lat, day {:.0}); {}",
+            run.name, o.depth, o.hp, o.lat_p, o.ha, o.lat_a, o.days, run.end
+        );
         let mut ch = ChartBuilder::on(&area)
             .caption(cap, ("sans-serif", 18))
             .margin(10)
@@ -210,18 +256,18 @@ fn plot(runs: &[Run], path: &Path) -> Result<(), Box<dyn std::error::Error>> {
             .build_cartesian_2d(0.0..tmax, H_END / 1e3..ymax)?;
         ch.configure_mesh().x_desc("days since TLE epoch").y_desc("altitude [km]").draw()?;
         for (name, c, apo) in [("apogee", C[0], true), ("perigee", C[1], false)] {
-            ch.draw_series(LineSeries::new(run.track.iter().map(|r| (r.0, if apo { r.2 } else { r.1 })), c.stroke_width(2)))?
+            ch.draw_series(LineSeries::new(run.track.iter().map(|r| (r.days, if apo { r.ha } else { r.hp })), c.stroke_width(2)))?
                 .label(name)
                 .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], c.stroke_width(2)));
         }
         ch.configure_series_labels().position(SeriesLabelPosition::LowerLeft).background_style(WHITE.mix(0.8)).draw()?;
 
         // zoom: from the first orbit with perigee below 250 km to re-entry, x = days before decay (negative)
-        let Some(i0) = run.track.iter().position(|r| r.1 < 250.0).filter(|_| run.end == "reentry") else {
+        let Some(i0) = run.track.iter().position(|r| r.hp < 250.0).filter(|_| run.end == "reentry") else {
             zoom.titled("perigee never below 250 km before the time limit", ("sans-serif", 16))?;
             continue;
         };
-        let tail: Vec<_> = run.track[i0..].iter().map(|r| (r.0 - run.days, r.1, r.2)).collect();
+        let tail: Vec<_> = run.track[i0..].iter().map(|r| (r.days - run.days, r.hp, r.ha)).collect();
         let ztop = tail.iter().fold(0.0f64, |a, r| a.max(r.2)) + 10.0;
         let mut zc = ChartBuilder::on(&zoom)
             .caption(format!("perigee < 250 km to re-entry: {:.1} days", -tail[0].0), ("sans-serif", 18))
@@ -247,6 +293,7 @@ fn main() {
     let mut jobs = vec![
         (Mode::Fixed(cfg.area_low), "always end-on".to_string()),
         (Mode::Fixed(cfg.area_high), "always broadside".to_string()),
+        (Mode::SunTracking, "sun-tracking (end-on in eclipse)".to_string()),
     ];
     jobs.extend(cfg.widths.iter().map(|w| (Mode::Dipper(w.to_radians()), format!("broadside ±{w}° around apogee"))));
     let runs: Vec<Run> = std::thread::scope(|sc| {
@@ -258,16 +305,27 @@ fn main() {
     });
 
     let mut f = fs::File::create(cfg.out.join("orbits.csv")).unwrap();
-    writeln!(f, "run,t_days,hp_km,ha_km,ra_minus_rp_km").unwrap();
-    println!("start: TLE epoch {t0}, perigee {:.0} / apogee {:.0} km", runs[0].track[0].1, runs[0].track[0].2);
-    println!("{:<34} {:>9} {:>8} {:>8} {:>8} {:>9}  end", "run", "lifetime", "depth", "hp", "ha", "at_day");
+    writeln!(f, "run,t_days,hp_km,ha_km,ra_minus_rp_km,perigee_lat_deg,perigee_lst_h,apogee_lat_deg,apogee_lst_h").unwrap();
+    let o = runs[0].track[0];
+    println!(
+        "start: TLE epoch {t0}, perigee {:.0} km at {:.0}° lat {:.1} h LST / apogee {:.0} km at {:.0}° lat {:.1} h LST",
+        o.hp, o.lat_p, o.lst_p, o.ha, o.lat_a, o.lst_a
+    );
+    println!("{:<34} {:>9} {:>8} {:>8} {:>8} {:>9} {:>6} {:>6} {:>6} {:>6}  end", "run", "lifetime", "depth", "hp", "ha", "at_day", "lat_p", "lst_p", "lat_a", "lst_a");
     for r in &runs {
-        r.track.iter().for_each(|o| writeln!(f, "{},{:.4},{:.2},{:.2},{:.2}", r.name, o.0, o.1, o.2, o.3).unwrap());
-        let (td, hp, ha, d) = r.deepest();
-        let life = r.track.last().map_or(0.0, |o| o.0);
-        println!("{:<34} {:>9.0} {:>8.1} {:>8.1} {:>8.1} {:>9.0}  {}", r.name, life, d, hp, ha, td, r.end);
+        for o in &r.track {
+            let row = [o.days, o.hp, o.ha, o.depth, o.lat_p, o.lst_p, o.lat_a, o.lst_a].map(|x| format!("{x:.2}")).join(",");
+            writeln!(f, "{},{row}", r.name).unwrap();
+        }
+        let o = r.deepest();
+        let life = r.track.last().map_or(0.0, |o| o.days);
+        println!(
+            "{:<34} {:>9.0} {:>8.1} {:>8.1} {:>8.1} {:>9.0} {:>6.0} {:>6.1} {:>6.0} {:>6.1}  {}",
+            r.name, life, o.depth, o.hp, o.ha, o.days, o.lat_p, o.lst_p, o.lat_a, o.lst_a, r.end
+        );
     }
-    println!("lifetime [days] | depth = largest apoapsis - periapsis radius over one orbit [km], with that orbit's perigee / apogee altitude [km] and day");
+    println!("lifetime [days] | depth = largest apoapsis - periapsis radius over one orbit [km], with that orbit's perigee / apogee altitude [km], day,");
+    println!("and where they are: geocentric latitude [deg] and local solar time [h] of the lowest / highest point");
     plot(&runs, &cfg.out.join("timelines.png")).expect("plot failed");
     println!("wrote {}/orbits.csv and timelines.png", cfg.out.display());
 }
@@ -282,6 +340,14 @@ mod tests {
         // polar orbit, node on +x, satellite over the north pole: u = 90 deg
         let (r, v) = (Vector3::from_array([0.0, 0.0, 7e6]), Vector3::from_array([-7.5e3, 0.0, 0.0]));
         assert!((arg_lat(&r, &v) - PI / 2.0).abs() < 1e-12);
+        // over the north pole is +90 deg; under the sun is local noon, opposite it midnight
+        let sun = Vector3::from_array([1.5e11, 0.0, 0.0]);
+        assert!((where_(&r, &sun).0 - 90.0).abs() < 1e-9);
+        assert!((where_(&Vector3::from_array([7e6, 0.0, 0.0]), &sun).1 - 12.0).abs() < 1e-9);
+        assert!(where_(&Vector3::from_array([-7e6, 0.0, 0.0]), &sun).1.abs() < 1e-9);
+        // sun along the velocity: long face in the ram; sun across it: only the end face
+        assert!((sun_tracking_area(0.034, 0.01, 1.0) - 0.034).abs() < 1e-12);
+        assert!((sun_tracking_area(0.034, 0.01, 0.0) - 0.01).abs() < 1e-12);
     }
 
     /// Braking around apogee must stretch the orbit more than flying end-on does (0.3 m² to make 20 days enough).
@@ -292,8 +358,7 @@ mod tests {
         let s = settings(&t0, 20.0);
         let depth = |m| {
             let r = simulate(&cfg, m, String::new(), &s);
-            let o = r.track.last().unwrap();
-            o.3
+            r.track.last().unwrap().depth
         };
         let (lo, dip) = (depth(Mode::Fixed(cfg.area_low)), depth(Mode::Dipper(PI / 2.0)));
         assert!(dip > lo + 1.0, "end-on {lo:.2} km vs dipper {dip:.2} km");
