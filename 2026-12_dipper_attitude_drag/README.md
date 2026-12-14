@@ -97,11 +97,11 @@ the lowest and the highest point of each orbit (`perigee_lat_deg`, `perigee_lst_
 * **The apogee-window laws start moving the apsides as the spread grows.** For ±90°, 77% of orbits keep
   the northern-perigee/southern-apogee pattern, but only ~60% do in the last 10% of the life. When the
   orbit is deepest the perigee is at 35–70°N and the apogee stays at 81–83°S.
-* **This affects the sun-tracking mode.** The low northern perigee is on the night pass, so it falls
-  mostly in eclipse, where sun-tracking flies end-on. Some of its sunlit drag therefore lands near apogee.
-  With the bare 3U this is too weak to see. With the 1 m² array it may be why sun-tracking reaches 110 km
-  of depth against 35 km for always face-on (table below). That is seasonal geometry, not control: it would
-  change with LTAN and with the time of year.
+* **The perigee switches between the day and the night pass.** Every few weeks it jumps between about
+  10:30 LST (the northbound, daytime pass) and about 23:00 LST (the southbound, night pass). In every run
+  it spends 48–56% of orbits on the night side. Sun-tracking's eclipse (end-on) arcs therefore don't line
+  up with perigee in any lasting way, and its larger depth with the 1 m² array (110 vs 35 km for always
+  face-on) has no explanation here.
 
 ## Minor result: the extreme case, a 1 m² solar array
 

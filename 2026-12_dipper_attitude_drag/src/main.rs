@@ -284,6 +284,41 @@ fn plot(runs: &[Run], path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Companion to plot(): per run, latitude (left) and local solar time (right) of each orbit's perigee and apogee.
+fn plot_locations(runs: &[Run], path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    const C: [RGBColor; 2] = [RGBColor(31, 119, 180), RGBColor(214, 39, 40)];
+    let root = BitMapBackend::new(path, (1800, 300 * runs.len() as u32)).into_drawing_area();
+    root.fill(&WHITE)?;
+    let tmax = runs.iter().filter_map(|r| r.track.last()).fold(1.0f64, |a, r| a.max(r.days));
+    for (row, run) in root.split_evenly((runs.len(), 1)).iter().zip(runs) {
+        let cols = row.split_evenly((1, 2));
+        for (col, (title, y, lst)) in cols.iter().zip([("latitude [deg]", -90.0..90.0, false), ("local solar time [h]", 0.0..24.0, true)]) {
+            let mut ch = ChartBuilder::on(col)
+                .caption(format!("{}: {title}", run.name), ("sans-serif", 18))
+                .margin(10)
+                .x_label_area_size(35)
+                .y_label_area_size(60)
+                .build_cartesian_2d(0.0..tmax, y)?;
+            ch.configure_mesh().x_desc("days since TLE epoch").y_desc(title).draw()?;
+            for (name, c, apo) in [("apogee", C[0], true), ("perigee", C[1], false)] {
+                let pick = move |r: &Orbit| match (apo, lst) {
+                    (true, false) => r.lat_a,
+                    (false, false) => r.lat_p,
+                    (true, true) => r.lst_a,
+                    (false, true) => r.lst_p,
+                };
+                // dots, not lines: LST wraps 24 -> 0 and perigee jumps between day and night passes
+                ch.draw_series(run.track.iter().map(|r| Circle::new((r.days, pick(r)), 1, c.filled())))?
+                    .label(name)
+                    .legend(move |(x, y)| Circle::new((x + 10, y), 4, c.filled()));
+            }
+            ch.configure_series_labels().position(SeriesLabelPosition::UpperRight).background_style(WHITE.mix(0.8)).draw()?;
+        }
+    }
+    root.present()?;
+    Ok(())
+}
+
 fn main() {
     let cfg = Cfg::parse();
     satkit::earth_orientation_params::disable_eop_time_warning(); // runs past the EOP table; metres, irrelevant here
@@ -327,7 +362,8 @@ fn main() {
     println!("lifetime [days] | depth = largest apoapsis - periapsis radius over one orbit [km], with that orbit's perigee / apogee altitude [km], day,");
     println!("and where they are: geocentric latitude [deg] and local solar time [h] of the lowest / highest point");
     plot(&runs, &cfg.out.join("timelines.png")).expect("plot failed");
-    println!("wrote {}/orbits.csv and timelines.png", cfg.out.display());
+    plot_locations(&runs, &cfg.out.join("locations.png")).expect("plot failed");
+    println!("wrote {}/orbits.csv, timelines.png and locations.png", cfg.out.display());
 }
 
 #[cfg(test)]
